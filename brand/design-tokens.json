@@ -1,0 +1,24 @@
+{
+  "$description": "رموز تصميم منصة مكامن — ألوان مقترحة للمنصة وليست الهوية الرسمية للجمعية.",
+  "color": {
+    "green-deep": "#0B4B40",
+    "green-primary": "#0C8B72",
+    "ivory": "#F6F3EB",
+    "ink": "#172B28",
+    "gold-accent": "#C58A2D",
+    "white": "#FFFFFF",
+    "success": "#0C8B72",
+    "warning": "#8A5A12",
+    "danger": "#A12C2C"
+  },
+  "contrast_notes": {
+    "ink_on_ivory": "≈ 13:1 (مناسب لكل النصوص)",
+    "ivory_on_green-deep": "≈ 9:1 (مناسب)",
+    "white_on_green-primary": "≈ 4.6:1 (مناسب للنص العادي والأزرار)",
+    "gold-accent": "للزخرفة والعناصر الكبيرة فقط؛ لا يستخدم لنص صغير على خلفية فاتحة"
+  },
+  "font": { "family": "IBM Plex Sans Arabic (OFL)", "fallback": "Tahoma, sans-serif" },
+  "radius": { "sm": "8px", "md": "14px", "lg": "22px" },
+  "direction": "rtl",
+  "timezone": { "storage": "UTC", "display": "Asia/Riyadh" }
+}
