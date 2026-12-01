@@ -98,9 +98,15 @@ class InstrumentService
             }
         }
 
+        // ترتيب عرض مخلوط يُحفظ مع المحاولة (يثبت عند الاستئناف ولا يكشف رمز المجال)
+        $ids = $v->items()->pluck('id')->all();
+        if (($v->rules['shuffle'] ?? false) === true) {
+            shuffle($ids);
+        }
+
         return Attempt::create([
             'user_id' => $user->id, 'registration_id' => $reg?->id, 'instrument_version_id' => $v->id,
-            'status' => 'in_progress', 'answers' => [], 'started_at' => now(),
+            'status' => 'in_progress', 'answers' => [], 'started_at' => now(), 'meta' => ['order' => $ids],
         ]);
     }
 
@@ -152,6 +158,12 @@ class InstrumentService
         }
         $v = $attempt->version()->with('items')->first();
         $this->assertRunnable($v);
+        if (($v->rules['require_complete'] ?? false) === true) {
+            $missing = $v->items->count() - count(array_filter(($attempt->answers ?? []), fn ($x) => $x !== null && $x !== ''));
+            if ($missing > 0) {
+                throw new \DomainException("أكمل الإجابة عن جميع العبارات أولًا (تبقى {$missing}). لا نحتسب الناقص صفرًا.");
+            }
+        }
         try {
             DB::transaction(function () use ($attempt, $v, $idempotencyKey) {
                 $locked = Attempt::whereKey($attempt->id)->lockForUpdate()->first();
@@ -173,5 +185,38 @@ class InstrumentService
         $this->tracks->onEvent($attempt->user, 'instrument', $v->instrument->key, 'attempt', $attempt->id);
 
         return $attempt;
+    }
+
+    /** إجابات التأمل بعد النتيجة: تُحفظ مع المحاولة وتُسجَّل شاهدًا ذاتيًا. */
+    public function reflect(Attempt $attempt, array $answers): Attempt
+    {
+        abort_unless($attempt->status === 'submitted', 422, 'ثبّت المحاولة أولًا.');
+        $config = $attempt->version->config['reflections'] ?? [];
+        $clean = [];
+        foreach ($config as $q) {
+            $v = trim(strip_tags((string) ($answers[$q['key']] ?? '')));
+            if (mb_strlen($v) < 10) {
+                throw new \DomainException('اكتب إجابة لا تقل عن 10 أحرف لكل سؤال تأمل.');
+            }
+            $clean[$q['key']] = $v;
+        }
+        $meta = $attempt->meta ?? [];
+        $meta['reflections'] = $clean;
+        $attempt->update(['meta' => $meta]);
+        if (isset($clean['support'])) {
+            \App\Models\EvidenceItem::updateOrCreate(
+                ['user_id' => $attempt->user_id, 'source_type' => 'attempt_reflection', 'source_id' => $attempt->id],
+                ['type' => 'self_info', 'title' => 'موقف يؤيد اهتمامي', 'body' => $clean['support'], 'stance' => 'supports', 'created_by' => $attempt->user_id]
+            );
+        }
+        $this->tracks->onEvent($attempt->user);
+
+        return $attempt;
+    }
+
+    public function markReviewed(Attempt $attempt, User $by, ?string $note): void
+    {
+        $attempt->update(['review_status' => 'reviewed', 'reviewed_by' => $by->id, 'reviewed_at' => now(), 'review_note' => $note]);
+        Audit::log($by, 'attempt.review', $attempt);
     }
 }

@@ -6,7 +6,7 @@ class Attempt extends BaseModel
 {
     protected function casts(): array
     {
-        return ['answers' => 'array', 'key_snapshot' => 'array', 'result' => 'array'];
+        return ['answers' => 'array', 'key_snapshot' => 'array', 'result' => 'array', 'meta' => 'array'];
     }
 
     public function user()

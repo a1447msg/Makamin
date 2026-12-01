@@ -46,6 +46,7 @@ class InstrumentScorer
         $scores = array_fill_keys($dims, 0);
         $max = array_fill_keys($dims, 0);
         $answered = 0;
+        $counts = array_fill_keys($dims, 0);
         $items = $v->items;
 
         foreach ($items as $item) {
@@ -62,6 +63,7 @@ class InstrumentScorer
                 if ($d !== null) {
                     $scores[$d] = ($scores[$d] ?? 0) + $pts * $w;
                     $max[$d] = ($max[$d] ?? 0) + $scaleMax * $w;
+                    $counts[$d] = ($counts[$d] ?? 0) + 1;
                 }
             } else {
                 $map = $key['choice'][(string) $item->position] ?? [];
@@ -95,6 +97,9 @@ class InstrumentScorer
             'answered' => $answered,
             'total' => $total,
             'scores' => $scores,
+            'counts' => $counts,
+            'means' => [],
+            'mode' => $rules['result_mode'] ?? 'rank',
             'max_possible' => $max,
             'ranking' => [],
             'top' => null,
@@ -108,10 +113,19 @@ class InstrumentScorer
             return $result;
         }
 
+        foreach ($dims as $d) {
+            $result['means'][$d] = ($counts[$d] ?? 0) > 0 ? round($scores[$d] / $counts[$d], 2) : null;
+        }
         $order = array_flip($dims);
         $ranking = $dims;
         usort($ranking, fn ($a, $b) => [$scores[$b], $order[$a]] <=> [$scores[$a], $order[$b]]);
         $result['ranking'] = $ranking;
+        if (in_array($rules['result_mode'] ?? 'rank', ['mean', 'sum'], true)) {
+            // قراءة وصفية للمجالات بلا تصنيف قطعي ولا فائز
+            $result['needs_review'] = $status !== 'complete';
+
+            return $result;
+        }
         $topScore = $scores[$ranking[0]] ?? 0;
         $tied = array_values(array_filter($dims, fn ($d) => $scores[$d] === $topScore));
         $policy = $rules['tie_policy'] ?? 'report_tie';

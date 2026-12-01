@@ -6,7 +6,7 @@ class InstrumentVersion extends BaseModel
 {
     protected function casts(): array
     {
-        return ['scoring_key' => 'array', 'rules' => 'array', 'dimensions' => 'array', 'is_synthetic' => 'boolean'];
+        return ['scoring_key' => 'array', 'rules' => 'array', 'dimensions' => 'array', 'is_synthetic' => 'boolean', 'config' => 'array'];
     }
 
     public function instrument()

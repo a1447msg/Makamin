@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  */
 class TrackEngine
 {
-    public const REQ_TYPES = ['lesson', 'quiz', 'task', 'instrument', 'external_result', 'observation', 'reflection', 'plan', 'review', 'role_trial'];
+    public const REQ_TYPES = ['lesson', 'quiz', 'task', 'instrument', 'external_result', 'observation', 'reflection', 'plan', 'review', 'role_trial', 'observation_card'];
 
     /** @return string[] */
     public function validateVersion(TrackVersion $v): array
@@ -148,7 +148,7 @@ class TrackEngine
         return ['registrations' => $regs->count(), 'completions_kept' => $kept, 'completions_not_carried' => $lost];
     }
 
-    public function migrate(TrackVersion $target, User $by): int
+    public function migrate(TrackVersion $target, ?User $by = null): int
     {
         $count = 0;
         $targetReqs = StageRequirement::whereIn('stage_id', $target->stages()->pluck('id'))->get();
@@ -319,9 +319,14 @@ class TrackEngine
 
                 return $t ? ['task_submission', $t->id] : null;
             case 'instrument':
-                $a = \App\Models\Attempt::where('user_id', $user->id)->where('status', 'submitted')->whereHas('version.instrument', fn ($q) => $q->where('key', $key))->first();
+                $a = \App\Models\Attempt::where('user_id', $user->id)->where('status', 'submitted')->whereHas('version.instrument', fn ($q) => $q->where('key', $key))->latest('id')->get()
+                    ->first(fn ($x) => empty($req->params['requires_reflection']) || count($x->meta['reflections'] ?? []) >= 2);
 
                 return $a ? ['attempt', $a->id] : null;
+            case 'observation_card':
+                $c = \App\Models\ObservationCard::where('subject_id', $user->id)->first();
+
+                return $c ? ['observation_card', $c->id] : null;
             case 'external_result':
                 $q = \App\Models\ImportedResult::where('user_id', $user->id);
                 if (! empty($req->params['requires_review'])) {

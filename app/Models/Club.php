@@ -24,4 +24,14 @@ class Club extends BaseModel
         return $this->hasMany(Membership::class);
     }
 
+
+    public function manager()
+    {
+        return $this->belongsTo(User::class, 'manager_id');
+    }
+
+    public function assessments()
+    {
+        return $this->hasMany(ClubAssessment::class);
+    }
 }

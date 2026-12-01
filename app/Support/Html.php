@@ -17,7 +17,7 @@ final class Html
             @mkdir($dir, 0775, true);
             $c = \HTMLPurifier_Config::createDefault();
             $c->set('Cache.SerializerPath', $dir);
-            $c->set('HTML.Allowed', 'p,br,strong,b,em,i,u,ul,ol,li,h2,h3,h4,blockquote,a[href|title],hr');
+            $c->set('HTML.Allowed', 'p,br,strong,b,em,i,u,ul,ol,li,h2,h3,h4,blockquote,a[href|title],hr,table,thead,tbody,tr,th,td');
             $c->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
             $c->set('HTML.TargetBlank', true);
             $c->set('HTML.Nofollow', true);
