@@ -252,24 +252,107 @@ class TrackEngine
         return $row->wasRecentlyCreated;
     }
 
-    /** حدث على مستوى المستخدم: كل التسجيلات النشطة التي تطلب (type, ref_key). */
-    public function onEvent(User $user, string $type, ?string $refKey, ?string $sourceType = null, ?int $sourceId = null, ?callable $filter = null): int
+    /**
+     * حدث على مستوى المستخدم: يعيد تقييم كل التسجيلات النشطة اعتمادًا على الوقائع الفعلية.
+     * (المعاملات بعد المستخدم محفوظة للتوافق؛ الإكمال مشتق من الوقائع لا من الحدث نفسه.)
+     */
+    public function onEvent(User $user, string $type = '', ?string $refKey = null, ?string $sourceType = null, ?int $sourceId = null, ?callable $filter = null): int
     {
         $n = 0;
         $regs = Registration::where('user_id', $user->id)->whereIn('status', ['accepted', 'in_progress', 'needs_completion', 'awaiting_mentor', 'role_trial'])->get();
         foreach ($regs as $reg) {
-            $reqs = StageRequirement::whereIn('stage_id', $reg->trackVersion->stages()->pluck('id'))
-                ->where('type', $type)->when($refKey, fn ($q) => $q->where('ref_key', $refKey))->get()
-                ->filter($filter ?? fn () => true);
-            foreach ($reqs as $r) {
-                $this->complete($reg, $r, $sourceType, $sourceId) && $n++;
-            }
-            if ($reg->status === 'accepted') {
-                $reg->update(['status' => 'in_progress']);
-            }
+            $n += $this->sync($reg);
         }
 
         return $n;
+    }
+
+    /** يسجل كل متطلب تحققت وقائعه في مرحلة مفتوحة، ويكرر حتى يستقر (لفتح المراحل التالية تتابعيًا). */
+    public function sync(Registration $reg): int
+    {
+        $total = 0;
+        for ($pass = 0; $pass < 12; $pass++) {
+            $progress = $this->progress($reg);
+            $changed = 0;
+            foreach ($progress['stages'] as $s) {
+                if (! $s['unlocked']) {
+                    continue;
+                }
+                foreach ($s['requirements'] as $r) {
+                    if ($r['done']) {
+                        continue;
+                    }
+                    $req = StageRequirement::find($r['id']);
+                    $src = $this->satisfied($reg->user, $req);
+                    if ($src) {
+                        $row = RequirementCompletion::firstOrCreate(['registration_id' => $reg->id, 'requirement_id' => $req->id],
+                            ['source_type' => $src[0], 'source_id' => $src[1], 'completed_at' => now()]);
+                        $row->wasRecentlyCreated && $changed++;
+                    }
+                }
+            }
+            $total += $changed;
+            if (! $changed) {
+                break;
+            }
+        }
+        $this->refreshStatus($reg->refresh());
+
+        return $total;
+    }
+
+    /** هل تحققت وقائع المتطلب؟ يعيد [نوع المصدر, المعرف] أو null. */
+    public function satisfied(User $user, StageRequirement $req): ?array
+    {
+        $key = $req->ref_key;
+        switch ($req->type) {
+            case 'lesson':
+                $p = \App\Models\UnitProgress::where('user_id', $user->id)->whereNotNull('completed_at')->whereHas('unit', fn ($q) => $q->where('key', $key))->first();
+
+                return $p ? ['unit_progress', $p->id] : null;
+            case 'quiz':
+                $a = \App\Models\QuizAttempt::where('user_id', $user->id)->where('passed', true)->whereHas('quiz', fn ($q) => $q->where('key', $key))->first();
+
+                return $a ? ['quiz_attempt', $a->id] : null;
+            case 'task':
+                $t = \App\Models\TaskSubmission::where('user_id', $user->id)->where('status', 'accepted')->whereHas('task', fn ($q) => $q->where('key', $key))->first();
+
+                return $t ? ['task_submission', $t->id] : null;
+            case 'instrument':
+                $a = \App\Models\Attempt::where('user_id', $user->id)->where('status', 'submitted')->whereHas('version.instrument', fn ($q) => $q->where('key', $key))->first();
+
+                return $a ? ['attempt', $a->id] : null;
+            case 'external_result':
+                $q = \App\Models\ImportedResult::where('user_id', $user->id);
+                if (! empty($req->params['requires_review'])) {
+                    $q->where('review_status', 'reviewed_by_practitioner');
+                }
+                $r = $q->first();
+
+                return $r ? ['imported_result', $r->id] : null;
+            case 'observation':
+                $min = (int) ($req->params['min_count'] ?? 1);
+
+                return \App\Models\Observation::where('subject_id', $user->id)->count() >= $min ? ['observation', null] : null;
+            case 'reflection':
+                $e = \App\Models\EvidenceItem::where('user_id', $user->id)->where('type', 'self_info')->first();
+
+                return $e ? ['evidence', $e->id] : null;
+            case 'plan':
+                $p = \App\Models\DevelopmentPlan::where('user_id', $user->id)->whereIn('status', ['active', 'reviewed'])->first();
+
+                return $p ? ['plan', $p->id] : null;
+            case 'review':
+                $r = \App\Models\Report::where('user_id', $user->id)->where('status', 'reviewed')->first();
+
+                return $r ? ['report', $r->id] : null;
+            case 'role_trial':
+                $t = \App\Models\RoleTrial::where('user_id', $user->id)->whereIn('status', ['in_progress', 'completed'])->first();
+
+                return $t ? ['role_trial', $t->id] : null;
+        }
+
+        return null;
     }
 
     public function refreshStatus(Registration $reg): void

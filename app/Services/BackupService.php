@@ -54,8 +54,8 @@ class BackupService
         throw_unless($zip->open($zipPath) === true, new \RuntimeException('ملف النسخة غير صالح.'));
         $counts = [];
         $order = $this->tables();
+        Schema::disableForeignKeyConstraints(); // يجب خارج المعاملة (PRAGMA في SQLite لا يعمل داخلها)
         DB::transaction(function () use ($zip, $order, &$counts) {
-            Schema::disableForeignKeyConstraints();
             foreach ($order as $t) {
                 $raw = $zip->getFromName("tables/{$t}.ndjson");
                 if ($raw === false || trim($raw) === '') {
@@ -68,8 +68,8 @@ class BackupService
                 }
                 $counts[$t] = count($rows);
             }
-            Schema::enableForeignKeyConstraints();
         });
+        Schema::enableForeignKeyConstraints();
         if ($withFiles) {
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $n = $zip->getNameIndex($i);

@@ -161,7 +161,7 @@ final class ResourceRegistry
             'badges' => ['title' => 'الشارات', 'model' => \App\Models\Badge::class, 'roles' => self::EDIT, 'columns' => ['name', 'category'],
                 'fields' => [
                     ['name' => 'key', 'label' => 'المعرف', 'type' => 'text', 'rules' => 'required|alpha_dash|max:40'],
-                    ['name' => 'name', 'label' => 'الاسم', 'type' => 'text', 'rules' => 'required|string|max:120|not_regex:/(أذكى|اذكى|smartest)/u'],
+                    ['name' => 'name', 'label' => 'الاسم', 'type' => 'text', 'rules' => ['required', 'string', 'max:120', 'not_regex:/(أذكى|اذكى|smartest)/u']],
                     ['name' => 'category', 'label' => 'الفئة', 'type' => 'select', 'options' => self::opt(['application' => 'التطبيق', 'collaboration' => 'التعاون', 'service' => 'الخدمة', 'persistence' => 'الاستمرار', 'documented_improvement' => 'التحسن الموثق']), 'rules' => 'required|in:application,collaboration,service,persistence,documented_improvement'],
                     ['name' => 'criteria', 'label' => 'معيار المنح', 'type' => 'textarea', 'rules' => 'required|string|max:600'],
                 ]],
