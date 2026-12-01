@@ -143,6 +143,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        // ترقية أمامية فقط: لا يُحذف ما أضيف حفاظًا على البيانات
+        // الترقية أمامية في الإنتاج؛ التراجع (للاختبارات فقط) يحذف الجداول المضافة حتى تعمل مهاجرات الأساس
+        foreach (['club_actions', 'club_assessments', 'observation_cards', 'bank_questions', 'instrument_assignments'] as $tbl) {
+            Schema::dropIfExists($tbl);
+        }
     }
 };

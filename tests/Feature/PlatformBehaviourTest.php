@@ -286,6 +286,8 @@ class PlatformBehaviourTest extends TestCase
         }
         $this->get('/tracks')->assertOk();
         $this->get('/library')->assertOk();
+        $this->get('/library/why-strengths')->assertOk();
+        $this->get('/sources')->assertOk();
         $this->get('/verify')->assertOk();
     }
 
@@ -296,18 +298,18 @@ class PlatformBehaviourTest extends TestCase
             $this->actingAs($this->demo($who))->get(route($route))->assertOk();
         }
         $team = $this->demo('team');
-        foreach (['card', 'learn', 'results', 'evidence', 'tasks', 'plan', 'trials', 'certificates', 'report', 'guide', 'competitions', 'settings', 'notifications'] as $r) {
+        foreach (['card', 'learn', 'instruments', 'cards', 'results', 'evidence', 'tasks', 'plan', 'trials', 'certificates', 'report', 'guide', 'competitions', 'settings', 'notifications'] as $r) {
             $this->actingAs($team)->get(route($r))->assertOk();
         }
         $admin = $this->demo('admin');
-        foreach (['admin.users', 'admin.forms', 'admin.tracks', 'admin.instruments', 'admin.certificates', 'admin.entries', 'admin.metrics', 'admin.health', 'admin.audit', 'admin.integrations', 'admin.backups'] as $r) {
+        foreach (['admin.users', 'admin.forms', 'admin.tracks', 'admin.instruments', 'admin.certificates', 'admin.entries', 'admin.metrics', 'admin.health', 'admin.audit', 'admin.integrations', 'admin.backups', 'admin.clubs', 'admin.cohorts', 'admin.participants', 'admin.competitions', 'admin.tasks', 'admin.results', 'admin.plans', 'admin.quiz.attempts'] as $r) {
             $this->actingAs($admin)->get(route($r))->assertOk();
         }
-        foreach (['clubs', 'units', 'quizzes', 'quiz_questions', 'tasks', 'role_cards', 'cert_templates', 'competitions', 'challenges', 'badges', 'automation', 'knowledge', 'sources', 'pages'] as $k) {
+        foreach (['clubs', 'units', 'bank_questions', 'quizzes', 'quiz_questions', 'tasks', 'role_cards', 'cert_templates', 'badges', 'automation', 'knowledge', 'sources', 'pages'] as $k) {
             $this->actingAs($admin)->get(route('admin.resource', $k))->assertOk();
         }
         $mgr = $this->demo('manager');
-        foreach (['club.registrations', 'club.cohorts', 'club.roles', 'club.teammap'] as $r) {
+        foreach (['club.registrations', 'club.cohorts', 'club.roles', 'club.teammap', 'club.profile', 'club.assessments'] as $r) {
             $this->actingAs($mgr)->get(route($r))->assertOk();
         }
     }

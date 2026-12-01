@@ -9,6 +9,11 @@ class QuizAttempt extends BaseModel
         return ['answers' => 'array', 'snapshot' => 'array', 'passed' => 'boolean'];
     }
 
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function quiz()
     {
         return $this->belongsTo(Quiz::class);

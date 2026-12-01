@@ -51,6 +51,6 @@ class BackupRestoreTest extends TestCase
         $this->assertSame($codeBefore, Certificate::first()->code);
         $this->assertSame($before['users'], $counts['users']);
         // النتيجة المحفوظة سليمة بعد الاستعادة
-        $this->assertSame(['admin', 'analysis'], Attempt::first()->result['tie']);
+        $this->assertEqualsWithDelta(4.67, Attempt::first()->result['means']['org'], 0.01);
     }
 }

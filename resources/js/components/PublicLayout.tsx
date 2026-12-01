@@ -5,7 +5,7 @@ import Flash from './Flash';
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
     const { app, auth }: any = usePage().props;
-    const nav = [['/', 'الرئيسية'], ['/about', 'عن المنصة'], ['/tracks', 'المسارات'], ['/methodology', 'المنهجية'], ['/library', 'المكتبة'], ['/verify', 'التحقق من شهادة'], ['/help', 'المساعدة']];
+    const nav = [['/', 'الرئيسية'], ['/about', 'عن المنصة'], ['/tracks', 'المسارات'], ['/methodology', 'المنهجية'], ['/library', 'المكتبة'], ['/sources', 'المراجع والمصادر'], ['/verify', 'التحقق من شهادة'], ['/help', 'المساعدة']];
     return (
         <div className="flex min-h-screen flex-col">
             <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-gold focus:p-3">تخطَّ إلى المحتوى</a>

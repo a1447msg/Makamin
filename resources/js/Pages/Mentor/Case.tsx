@@ -25,7 +25,7 @@ function TaskReview({ id, t }: any) {
             )}</Card>
     );
 }
-export default function Case({ reg, progress, results, attempts, observations, evidence, tasks, plan, report }: any) {
+export default function Case({ reg, progress, results, attempts, observations, evidence, tasks, plan, report, cards }: any) {
     const id = reg.id;
     const o = useForm<any>({ observed_on: new Date().toISOString().slice(0, 10), context: '', task: '', event_description: '', witness: '', interpretation: '', supports: '', contradicts: '', next_step: '' });
     const ev = useForm<any>({ title: '', body: '', stance: 'supports', type: 'practitioner_note' });
@@ -34,12 +34,14 @@ export default function Case({ reg, progress, results, attempts, observations, e
     return (
         <>
             <Head title={reg.name} />
-            <PageHead title={reg.name} sub={`${reg.track} — ${reg.club} — ${reg.status_label}`} actions={<Btn href="/mentor" variant="soft">حالاتي</Btn>} />
+            <PageHead title={reg.name} sub={`${reg.track} — ${reg.club} — ${reg.status_label}`} actions={<><Btn href={`/mentor/cases/${id}/card`}>بطاقة ملاحظة أداء</Btn><Btn href="/mentor" variant="soft">حالاتي</Btn></>} />
             <Alert tone="info" className="mb-4">تعرض هذه الصفحة الإجابات والملاحظات الخاصة لأنك المرشد المسند. لا تُنسخ ولا تُشارك خارج حدود الحالة.</Alert>
             <Card className="mb-4"><div className="flex justify-between"><h2 className="font-bold text-deep">تقدم الرحلة</h2><b>{progress.percent}%</b></div><Progress value={progress.percent} /></Card>
             <h2 className="mb-2 mt-6 text-xl font-bold text-deep">النتائج الخارجية</h2><div className="space-y-3">{results.length ? results.map((r: any) => <ResultReview key={r.id} id={id} r={r} />) : <p className="text-stone-600">لا نتائج.</p>}</div>
+            <h2 className="mb-2 mt-6 text-xl font-bold text-deep">بطاقات ملاحظة الأداء</h2>
+            {cards?.length ? <div className="space-y-2">{cards.map((c: any) => <Card key={c.id}><b>{c.task_title}</b> <span className="text-sm text-stone-600">({String(c.evaluated_on).slice(0, 10)})</span>{c.beneficiary_opinion && <p className="text-sm">رأي المستفيد: {c.beneficiary_opinion}</p>}</Card>)}</div> : <p className="text-stone-600">لا بطاقات.</p>}
             <h2 className="mb-2 mt-6 text-xl font-bold text-deep">محاولات الأدوات</h2>
-            {attempts.length ? attempts.map((a: any, i: number) => <Card key={i} className="mb-2"><b>{a.instrument}</b> ({a.submitted_at}) — الدرجات: {JSON.stringify(a.result.scores)} {a.result.tie?.length > 1 && `— تعادل: ${a.result.tie.join('، ')}`} {a.result.needs_review && <Badge tone="warn">تحتاج مراجعة</Badge>}</Card>) : <p className="text-stone-600">لا محاولات.</p>}
+            {attempts.length ? attempts.map((a: any, i: number) => <Card key={i} className="mb-2"><b>{a.instrument}</b> ({a.submitted_at}) — {a.result.mode === 'mean' ? 'المتوسطات: ' + JSON.stringify(a.result.means) : 'الدرجات: ' + JSON.stringify(a.result.scores)} {a.result.tie?.length > 1 && `— تعادل: ${a.result.tie.join('، ')}`} {a.result.needs_review && <Badge tone="warn">تحتاج مراجعة</Badge>}{a.reflections && <p className="mt-1 text-sm">التأمل: {Object.values(a.reflections).join(' | ')}</p>}</Card>) : <p className="text-stone-600">لا محاولات.</p>}
             <h2 className="mb-2 mt-6 text-xl font-bold text-deep">الملاحظات والشواهد</h2>
             <div className="space-y-2">{observations.map((x: any) => <Card key={x.id}><p className="text-sm text-stone-600">{x.observed_on?.slice(0, 10)} · {x.context} · {x.kind}</p><p>{x.event_description}</p>{x.supports && <p className="text-sm">يؤيد: {x.supports}</p>}{x.contradicts && <p className="text-sm text-warn">يخالف: {x.contradicts}</p>}</Card>)}
                 {evidence.map((x: any) => <Card key={'e' + x.id}><b>{x.title}</b> <Badge tone={x.stance === 'contradicts' ? 'warn' : 'ok'}>{x.stance}</Badge> <Badge>{x.type}</Badge><p>{x.body}</p></Card>)}</div>

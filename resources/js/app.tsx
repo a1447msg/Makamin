@@ -4,6 +4,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import AppLayout from './components/AppLayout';
 import PublicLayout from './components/PublicLayout';
+import AdminLayout from './components/AdminLayout';
 
 createInertiaApp({
     title: (t) => (t ? `${t} | مكامن` : 'مكامن'),
@@ -13,7 +14,9 @@ createInertiaApp({
         if (!page) throw new Error(`Page not found: ${name}`);
         page.default.layout ??= (name.startsWith('Public/') || name.startsWith('Auth/'))
             ? (p: any) => <PublicLayout>{p}</PublicLayout>
-            : (p: any) => <AppLayout>{p}</AppLayout>;
+            : name.startsWith('Admin/')
+                ? (p: any) => <AdminLayout>{p}</AdminLayout>
+                : (p: any) => <AppLayout>{p}</AppLayout>;
         return page;
     },
     setup({ el, App, props }) {

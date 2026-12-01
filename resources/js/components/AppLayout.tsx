@@ -10,9 +10,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const [open, setOpen] = useState(false);
     const groups: any[] = [];
     if (auth?.is_beneficiary || (!auth?.is_admin && !auth?.is_club_staff && !auth?.is_mentor)) {
-        groups.push({ title: 'رحلتي', items: [['/journey', 'رحلتي'], ['/card', 'بطاقتي'], ['/learn', 'تعلمي'], ['/evidence', 'شواهدي'], ['/results', 'نتائجي'], ['/tasks', 'مهماتي'], ['/trials', 'تجاربي'], ['/plan', 'خطتي'], ['/report', 'تقريري'], ['/certificates', 'شهاداتي'], ['/competitions', 'المسابقات'], ['/guide', 'دليل مكامن']] });
+        groups.push({ title: 'رحلتي', items: [['/journey', 'رحلتي'], ['/learn', 'تعلمي'], ['/instruments', 'أدواتي'], ['/evidence', 'شواهدي'], ['/tasks', 'مهماتي'], ['/cards', 'بطاقات ملاحظة أدائي'], ['/competitions', 'تحدي القوة في العمل'], ['/plan', 'خطتي'], ['/trials', 'تجاربي'], ['/card', 'بطاقتي'], ['/report', 'تقريري'], ['/certificates', 'شهاداتي'], ['/results', 'نتائج خارجية'], ['/guide', 'دليل مكامن']] });
     }
-    if (auth?.is_club_staff) groups.push({ title: 'النادي', items: [['/club', 'نظرة عامة'], ['/club/registrations', 'التسجيلات'], ['/club/cohorts', 'الدفعات والدعوات'], ['/club/roles', 'مختبر الأدوار'], ['/club/team-map', 'خريطة الفريق']] });
+    if (auth?.is_club_staff) groups.push({ title: 'النادي', items: [['/club', 'نظرة عامة'], ['/club/profile', 'ملف النادي وتصنيفه'], ['/club/assessments', 'استبانة الاحتياجات'], ['/club/registrations', 'التسجيلات'], ['/club/cohorts', 'الدفعات والدعوات'], ['/club/roles', 'مختبر الأدوار'], ['/club/team-map', 'خريطة الفريق']] });
     if (auth?.is_mentor) groups.push({ title: 'الإرشاد', items: [['/mentor', 'حالاتي']] });
     if (auth?.roles?.includes('guardian')) groups.push({ title: 'ولي الأمر', items: [['/guardian', 'متابعة الأبناء']] });
     if (auth?.is_admin || auth?.is_editor || auth?.is_methodology || auth?.roles?.includes('tech_support')) groups.push({ title: 'الجمعية', items: [['/admin', 'لوحة الجمعية']] });
