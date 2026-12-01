@@ -1,11 +1,32 @@
-@import 'tailwindcss';
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
+@import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-@source '../**/*.blade.php';
-@source '../**/*.js';
+@source "../js";
+@source "../views";
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: "IBM Plex Sans Arabic", Tahoma, system-ui, sans-serif;
+    --color-deep: #0B4B40;
+    --color-primary: #0C8B72;
+    --color-ivory: #F6F3EB;
+    --color-ink: #172B28;
+    --color-gold: #C58A2D;
+    --color-line: #DAD5C6;
+    --color-danger: #A12C2C;
+    --color-warn: #8A5A12;
 }
+
+html { font-family: var(--font-sans); scroll-behavior: smooth; }
+body { min-height: 100vh; line-height: 1.8; }
+:focus-visible { outline: 3px solid #C58A2D; outline-offset: 2px; border-radius: 6px; }
+.prose-ar p { margin-block: .75rem; }
+.prose-ar h2, .prose-ar h3 { font-weight: 700; color: var(--color-deep); margin-top: 1.25rem; }
+.prose-ar ul, .prose-ar ol { padding-inline-start: 1.5rem; list-style: revert; }
+.prose-ar a { color: var(--color-primary); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media print { header, nav, .no-print { display: none !important; } body { background: #fff; } }

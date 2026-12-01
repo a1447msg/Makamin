@@ -35,7 +35,7 @@ class HandleInertiaRequests extends Middleware
                 'unread' => AppNotification::where('user_id', $user->id)->whereNull('read_at')->count(),
             ] : null,
             'flash' => fn () => [
-                'success' => $request->session()->get('success'), 'error' => $request->session()->get('error'), 'warning' => $request->session()->get('warning'),
+                'success' => $request->session()->get('success'), 'error' => $request->session()->get('error'), 'warning' => $request->session()->get('warning'), 'ai' => $request->session()->get('ai'), 'schema_errors' => $request->session()->get('schema_errors'),
             ],
         ]);
     }

@@ -107,7 +107,9 @@ class DemoSeeder extends Seeder
         $this->completedJourney($team, $rTeam, $mentor, $manager, $abhur);
         $this->partialJourney($leader, $rLeader, $mentor);
         Access::flush();
-        $this->writeCredentials();
+        if (! app()->environment('testing')) {
+            $this->writeCredentials();
+        }
     }
 
     private function user(string $key, string $name, array $roles, ?int $clubId, array $extra): User
