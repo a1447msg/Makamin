@@ -25,8 +25,8 @@ class ResourceController extends Controller
     {
         return array_map(function ($f) {
             if (isset($f['options_from'])) {
-                [$m, $label] = $f['options_from'];
-                $f['options'] = array_merge($f['type'] === 'select' && str_contains($f['rules'], 'nullable') ? [['value' => '', 'label' => '— بلا —']] : [], $m::all()->map(fn ($r) => ['value' => (string) $r->id, 'label' => $r->{$label}])->all());
+                [$m, $label, $val] = $f['options_from'] + [null, null, 'id'];
+                $f['options'] = array_merge($f['type'] === 'select' && str_contains((string) (is_array($f['rules']) ? implode('|', $f['rules']) : $f['rules']), 'nullable') ? [['value' => '', 'label' => '— بلا —']] : [], $m::all()->map(fn ($r) => ['value' => (string) $r->{$val}, 'label' => $r->{$label}])->all());
             }
             unset($f['options_from']);
 
@@ -77,6 +77,13 @@ class ResourceController extends Controller
                     } elseif ($v === '' || $v === null) {
                         $v = null;
                     }
+                    break;
+                case 'options':
+                case 'comprehension':
+                    if (is_string($v)) {
+                        $v = json_decode($v, true);
+                    }
+                    $v = empty($v) ? null : $v;
                     break;
                 case 'lines':
                     $v = is_string($v) ? array_values(array_filter(array_map('trim', preg_split('/\R/u', $v)), 'strlen')) : ($v ?: null);

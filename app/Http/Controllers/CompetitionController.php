@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Badge;
-use App\Models\Competition;
 use App\Models\CompetitionChallenge;
 use App\Models\CompetitionEntry;
+use App\Models\Competition;
 use App\Models\PointLedger;
+use App\Models\PrivateFile;
 use App\Models\UserBadge;
+use App\Services\CompetitionService;
 use App\Services\PointService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,8 +21,10 @@ class CompetitionController extends Controller
         $comps = Competition::with('challenges')->where('status', 'open')->get()->map(function ($c) use ($u, $points) {
             $mine = CompetitionEntry::where('user_id', $u->id)->whereIn('challenge_id', $c->challenges->pluck('id'))->get()->keyBy('challenge_id');
 
-            return ['id' => $c->id, 'title' => $c->title, 'rules' => $c->rules, 'ends_at' => $c->ends_at?->toDateString(), 'max_attempts' => $c->max_attempts, 'leaderboard' => $c->leaderboard_enabled ? $points->leaderboard($c->id, $c->tiebreak) : null,
-                'challenges' => $c->challenges->map(fn ($ch) => ['id' => $ch->id, 'title' => $ch->title, 'description' => $ch->description, 'points' => $ch->points, 'entry_status' => $mine[$ch->id]->status ?? null])];
+            return ['id' => $c->id, 'title' => $c->title, 'rules' => $c->rules, 'ends_at' => $c->ends_at?->toDateString(), 'max_attempts' => $c->max_attempts, 'tiebreak' => $c->tiebreak,
+                'leaderboard' => $c->leaderboard_enabled ? $points->leaderboard($c->id, $c->tiebreak) : null,
+                'challenges' => $c->challenges->map(fn ($ch) => ['id' => $ch->id, 'title' => $ch->title, 'description' => $ch->description, 'instructions' => $ch->instructions, 'points' => $ch->points, 'rubric' => $ch->rubric,
+                    'entry' => ($e = $mine[$ch->id] ?? null) ? ['status' => $e->status, 'body' => $e->body, 'score' => $e->score, 'rubric_scores' => $e->rubric_scores, 'feedback' => $e->feedback, 'file' => $e->file ? ['name' => $e->file->original_name, 'url' => FileController::tempUrl($e->file)] : null] : null])];
         });
 
         return Inertia::render('Journey/Competitions', [
@@ -32,20 +35,12 @@ class CompetitionController extends Controller
         ]);
     }
 
-    public function enter(Request $request, CompetitionChallenge $challenge)
+    /** تسليم تحدٍّ: وصف + دليل اختياري؛ يُقيَّم بمعيار معلن. */
+    public function submit(Request $request, CompetitionChallenge $challenge, CompetitionService $svc)
     {
-        $u = $request->user();
-        $comp = $challenge->competition;
-        abort_unless($comp->status === 'open' && (! $comp->starts_at || $comp->starts_at->isPast()) && (! $comp->ends_at || $comp->ends_at->isFuture()), 422, 'المسابقة غير مفتوحة.');
-        $d = $request->validate(['evidence' => 'nullable|string|max:2000|required_if:requires,1']);
-        $evidenceRequired = $challenge->requires_evidence_review;
-        abort_if($evidenceRequired && blank($d['evidence'] ?? null), 422, 'هذا التحدي يتطلب دليلًا.');
-        // منع التكرار: مشاركة واحدة لكل تحدٍ
-        $entry = CompetitionEntry::firstOrCreate(['challenge_id' => $challenge->id, 'user_id' => $u->id], ['competition_id' => $comp->id, 'evidence' => isset($d['evidence']) ? strip_tags($d['evidence']) : null, 'status' => $evidenceRequired ? 'pending' : 'approved']);
-        if ($entry->wasRecentlyCreated && ! $evidenceRequired) {
-            app(PointService::class)->award($u, $challenge->points, 'تحدي: '.$challenge->title, 'entry:'.$entry->id, $comp->id);
-        }
+        $d = $request->validate(['body' => 'required|string|min:30|max:4000', 'file_id' => 'nullable|integer'], ['body.min' => 'اكتب وصفًا لما فعلت وما تعلمته (30 حرفًا على الأقل).']);
+        $svc->submit($request->user(), $challenge, $d['body'], $d['file_id'] ?? null);
 
-        return back()->with('success', $evidenceRequired ? 'أُرسلت مشاركتك لمراجعة الدليل.' : 'سُجلت مشاركتك.');
+        return back()->with('success', 'سُلّم التحدي وبانتظار التقييم بالمعيار المعلن.');
     }
 }

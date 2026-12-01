@@ -8,6 +8,7 @@ use App\Models\Certificate;
 use App\Models\Club;
 use App\Models\Cohort;
 use App\Models\CompetitionEntry;
+use App\Models\Attempt;
 use App\Models\Form;
 use App\Models\FormVersion;
 use App\Models\GuardianLink;
@@ -59,41 +60,29 @@ class AdminController extends Controller
     public function home(Request $request)
     {
         $u = $request->user();
-        $sections = [];
-        $isAdmin = Access::isAdmin($u);
-        $meth = Access::hasGlobal($u, [Role::PLATFORM_ADMIN, Role::METHODOLOGY]);
-        $editor = Access::hasGlobal($u, [Role::PLATFORM_ADMIN, Role::METHODOLOGY, Role::CONTENT_EDITOR]);
-        $add = fn ($cond, $label, $href) => $cond && ($sections[] = compact('label', 'href'));
-        $add($isAdmin, 'الأندية', route('admin.resource', 'clubs'));
-        $add($isAdmin, 'المستخدمون والأدوار', route('admin.users'));
-        $add($isAdmin || $meth, 'نماذج التسجيل', route('admin.forms'));
-        $add($isAdmin || $meth, 'المسارات والمراحل', route('admin.tracks'));
-        $add($isAdmin || $meth, 'الأدوات والمقاييس', route('admin.instruments'));
-        $add($editor, 'وحدات التعلم', route('admin.resource', 'units'));
-        $add($editor, 'اختبارات المعرفة', route('admin.resource', 'quizzes'));
-        $add($editor, 'أسئلة الاختبارات', route('admin.resource', 'quiz_questions'));
-        $add($editor, 'المهمات التطبيقية', route('admin.resource', 'tasks'));
-        $add($editor, 'بطاقات الأدوار', route('admin.resource', 'role_cards'));
-        $add($meth, 'قوالب الشهادات', route('admin.resource', 'cert_templates'));
-        $add($isAdmin || $meth, 'الشهادات الصادرة', route('admin.certificates'));
-        $add($editor, 'المسابقات', route('admin.resource', 'competitions'));
-        $add($editor, 'تحديات المسابقات', route('admin.resource', 'challenges'));
-        $add($editor, 'الشارات', route('admin.resource', 'badges'));
-        $add($isAdmin || $meth, 'مراجعة مشاركات المسابقات', route('admin.entries'));
-        $add($isAdmin, 'الأتمتة', route('admin.resource', 'automation'));
-        $add($meth, 'قاعدة معرفة المساعد', route('admin.resource', 'knowledge'));
-        $add($meth, 'سجل المصادر والفجوات', route('admin.resource', 'sources'));
-        $add($editor, 'صفحات الموقع والهوية', route('admin.resource', 'pages'));
-        $add($isAdmin || $meth, 'المؤشرات', route('admin.metrics'));
-        $add($isAdmin || Access::hasGlobal($u, Role::SUPPORT), 'صحة النظام', route('admin.health'));
-        $add($isAdmin, 'سجل التدقيق', route('admin.audit'));
-        $add($isAdmin, 'التكاملات والمساعد', route('admin.integrations'));
-        $add($isAdmin, 'النسخ الاحتياطي', route('admin.backups'));
+        $ops = Access::hasGlobal($u, [Role::PLATFORM_ADMIN, Role::METHODOLOGY]);
+        $stats = null;
+        if ($ops) {
+            $stats = [
+                ['label' => 'الأندية النشطة', 'value' => Club::where('status', 'active')->count(), 'href' => '/admin/clubs'],
+                ['label' => 'التسجيلات بانتظار المراجعة', 'value' => Registration::where('status', 'pending_review')->count(), 'href' => '/admin/participants?status=pending_review'],
+                ['label' => 'مشاركون في الرحلة', 'value' => Registration::whereIn('status', ['accepted', 'in_progress', 'needs_completion', 'awaiting_mentor'])->count(), 'href' => '/admin/participants'],
+                ['label' => 'محاولات أدوات بلا مراجعة', 'value' => Attempt::where('status', 'submitted')->where('review_status', 'auto')->count(), 'href' => '/admin/results'],
+                ['label' => 'تسليمات مهام بانتظار التقييم', 'value' => \App\Models\TaskSubmission::where('status', 'submitted')->count(), 'href' => '/admin/tasks'],
+                ['label' => 'مشاركات تحديات بانتظار التقييم', 'value' => \App\Models\CompetitionEntry::where('status', 'pending')->count(), 'href' => '/admin/competitions'],
+                ['label' => 'شهادات صادرة', 'value' => Certificate::count(), 'href' => '/admin/certificates'],
+                ['label' => 'مستخدمون', 'value' => User::count(), 'href' => '/admin/users'],
+            ];
+        }
+        $todo = [];
+        if ($ops) {
+            $v = Instrument::with('currentVersion')->get()->filter(fn ($i) => $i->currentVersion && $i->currentVersion->status !== 'published')->pluck('name');
+            $v->isNotEmpty() && $todo[] = ['text' => 'أدوات بنسخ غير منشورة: '.$v->implode('، '), 'href' => '/admin/instruments'];
+            \App\Models\MethodSource::where('approval_status', 'pending')->count() > 0 && $todo[] = ['text' => 'مصادر ومواد بانتظار المراجعة المنهجية: '.\App\Models\MethodSource::where('approval_status', 'pending')->count(), 'href' => '/admin/r/sources'];
+            \App\Models\ClubAssessment::where('status', 'submitted')->count() > 0 && $todo[] = ['text' => 'استبانات احتياج أندية بانتظار مراجعة الأولويات: '.\App\Models\ClubAssessment::where('status', 'submitted')->count(), 'href' => '/admin/clubs'];
+        }
 
-        return Inertia::render('Admin/Home', [
-            'sections' => $sections,
-            'counts' => $isAdmin ? ['users' => User::count(), 'clubs' => Club::count(), 'registrations' => Registration::count(), 'certificates' => Certificate::count()] : null,
-        ]);
+        return Inertia::render('Admin/Home', ['stats' => $stats, 'todo' => $todo, 'ops' => $ops]);
     }
 
     // ---- المستخدمون والأدوار ----
@@ -305,19 +294,24 @@ class AdminController extends Controller
     {
         $this->meth($request);
 
-        return Inertia::render('Admin/Instruments', ['instruments' => Instrument::with('currentVersion')->get()->map(fn ($i) => [
-            'id' => $i->id, 'key' => $i->key, 'name' => $i->name, 'kind' => InstrumentService::KIND_LABELS[$i->kind], 'official' => $i->is_official,
-            'version' => $i->currentVersion?->version, 'versions' => $i->versions()->orderByDesc('version')->get(['id', 'version', 'status', 'is_synthetic', 'approved_by'])]),
-            'kinds' => collect(InstrumentService::KIND_LABELS)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values()]);
+        return Inertia::render('Admin/Instruments', ['instruments' => Instrument::with('currentVersion')->orderBy('id')->get()->map(function ($i) {
+            $cv = $i->currentVersion;
+
+            return ['id' => $i->id, 'key' => $i->key, 'name' => $i->name, 'description' => $i->description, 'category' => $i->category, 'kind' => InstrumentService::KIND_LABELS[$i->kind], 'official' => $i->is_official,
+                'version' => $cv?->version, 'items' => $cv?->items()->count() ?? 0, 'attempts' => $cv ? Attempt::where('instrument_version_id', $cv->id)->where('status', 'submitted')->count() : 0,
+                'versions' => $i->versions()->orderByDesc('version')->get(['id', 'version', 'status', 'is_synthetic', 'approved_by']),
+                'assignments' => \App\Models\InstrumentAssignment::with('track:id,name', 'cohort:id,name')->where('instrument_id', $i->id)->where('active', true)->get()->map(fn ($a) => ['id' => $a->id, 'label' => $a->cohort ? 'دفعة: '.$a->cohort->name : 'مسار: '.$a->track?->name])];
+        }), 'kinds' => collect(InstrumentService::KIND_LABELS)->map(fn ($l, $v) => ['value' => $v, 'label' => $l])->values(),
+            'tracks' => Track::get(['id', 'name']), 'cohorts' => Cohort::with('club:id,name')->get()->map(fn ($c) => ['id' => $c->id, 'name' => $c->name.' — '.$c->club->name])]);
     }
 
     public function createInstrument(Request $request)
     {
         $this->meth($request);
-        $d = $request->validate(['key' => 'required|alpha_dash|max:48|unique:instruments,key', 'name' => 'required|string|max:200', 'kind' => 'required|in:external,licensed,local_exploratory', 'source_note' => 'nullable|string|max:800', 'rights_note' => 'nullable|string|max:800']);
+        $d = $request->validate(['key' => 'required|alpha_dash|max:48|unique:instruments,key', 'name' => 'required|string|max:200', 'description' => 'nullable|string|max:2000', 'category' => 'required|in:interest,club_needs,performance,local,external', 'kind' => 'required|in:external,licensed,local_exploratory', 'source_note' => 'nullable|string|max:800', 'rights_note' => 'nullable|string|max:800']);
         $i = Instrument::create(array_map(fn ($v) => is_string($v) ? strip_tags($v) : $v, $d) + ['is_official' => false]);
         if ($i->kind !== 'external') {
-            InstrumentVersion::create(['instrument_id' => $i->id, 'version' => 1, 'status' => 'draft', 'dimensions' => [], 'scoring_key' => null, 'rules' => ['min_answered_ratio' => 1.0, 'tie_policy' => 'report_tie']]);
+            InstrumentVersion::create(['instrument_id' => $i->id, 'version' => 1, 'status' => 'draft', 'dimensions' => [], 'scoring_key' => ['mode' => 'likert', 'scale_max' => 5], 'rules' => ['result_mode' => 'mean', 'require_complete' => true, 'shuffle' => true, 'min_answered_ratio' => 1.0], 'config' => ['instructions' => '', 'result_note' => 'هذه قراءة لاستجاباتك وتحتاج إلى شواهد وتجربة.']]);
         }
         Audit::log($request->user(), 'instrument.create', $i);
 
@@ -328,12 +322,14 @@ class AdminController extends Controller
     {
         $this->meth($request);
         $version->load('items', 'instrument');
+        $locked = Attempt::where('instrument_version_id', $version->id)->exists() || \Illuminate\Support\Facades\DB::table('club_assessments')->where('instrument_version_id', $version->id)->exists() || \Illuminate\Support\Facades\DB::table('observation_cards')->where('instrument_version_id', $version->id)->exists();
 
         return Inertia::render('Admin/InstrumentVersion', [
-            'instrument' => $version->instrument->only('id', 'key', 'name', 'kind', 'is_official', 'source_note', 'rights_note'),
+            'instrument' => $version->instrument->only('id', 'key', 'name', 'description', 'kind', 'category', 'audience', 'is_official', 'source_note', 'rights_note'),
             'version' => ['id' => $version->id, 'version' => $version->version, 'status' => $version->status, 'is_synthetic' => $version->is_synthetic, 'approved' => (bool) $version->approved_by,
-                'dimensions' => $version->dimensions, 'scoring_key' => $version->scoring_key, 'rules' => $version->rules,
-                'items' => $version->items->map(fn ($i) => $i->only('position', 'text', 'dimension', 'reverse', 'options'))],
+                'dimensions' => $version->dimensions ?? [], 'scoring_key' => $version->scoring_key ?? ['mode' => 'likert', 'scale_max' => 5], 'rules' => $version->rules ?? [], 'config' => $version->config ?? [],
+                'items' => $version->items->map(fn ($i) => $i->only('position', 'code', 'text', 'dimension', 'reverse', 'options'))],
+            'editable' => in_array($version->status, ['draft', 'in_review'], true) && ! $locked, 'locked_reason' => $locked ? 'عليها إجابات/تقييمات؛ أنشئ نسخة جديدة للتعديل (تبقى النتائج القديمة محفوظة بنسختها).' : null,
             'can_approve' => Access::hasGlobal($request->user(), [Role::PLATFORM_ADMIN, Role::METHODOLOGY]), 'demo' => config('makamin.demo_mode'),
         ]);
     }
@@ -343,16 +339,25 @@ class AdminController extends Controller
         $this->meth($request);
         abort_unless(in_array($version->status, ['draft', 'in_review'], true), 422, 'النسخة المنشورة لا تُعدَّل؛ أنشئ نسخة جديدة.');
         $d = $request->validate([
-            'dimensions' => 'required|array|min:1', 'dimensions.*.key' => 'required|alpha_dash|max:32', 'dimensions.*.label' => 'required|string|max:120',
-            'scoring_key' => 'required|array', 'rules' => 'required|array', 'is_synthetic' => 'boolean',
-            'items' => 'required|array|min:1|max:300', 'items.*.position' => 'required|integer|min:1', 'items.*.text' => 'required|string|max:600',
+            'dimensions' => 'required|array|min:1', 'dimensions.*.key' => 'required|alpha_dash|max:32', 'dimensions.*.label' => 'required|string|max:160',
+            'scoring_key' => 'required|array', 'scoring_key.mode' => 'required|in:likert,choice', 'scoring_key.scale_max' => 'nullable|integer|min:1|max:10',
+            'rules' => 'required|array', 'rules.result_mode' => 'required|in:mean,sum,rank,none', 'rules.require_complete' => 'boolean', 'rules.shuffle' => 'boolean',
+            'rules.retake' => 'nullable|array', 'rules.retake.allowed' => 'boolean', 'rules.retake.cooldown_days' => 'nullable|integer|min:0|max:365', 'rules.retake.max_attempts' => 'nullable|integer|min:1|max:50',
+            'config' => 'nullable|array', 'config.instructions' => 'nullable|string|max:2000', 'config.result_note' => 'nullable|string|max:1000', 'config.calc_note' => 'nullable|string|max:2000',
+            'config.reflections' => 'nullable|array|max:5', 'config.reflections.*.key' => 'required|alpha_dash|max:24', 'config.reflections.*.text' => 'required|string|max:300',
+            'is_synthetic' => 'boolean', 'meta' => 'nullable|array',
+            'items' => 'required|array|min:1|max:300', 'items.*.position' => 'required|integer|min:1', 'items.*.code' => 'nullable|string|max:12', 'items.*.text' => 'required|string|max:600',
             'items.*.dimension' => 'nullable|string|max:32', 'items.*.reverse' => 'boolean', 'items.*.options' => 'required|array|min:2', 'items.*.options.*.key' => 'required|string|max:16', 'items.*.options.*.label' => 'required|string|max:300',
         ]);
-        DB::transaction(function () use ($version, $d) {
-            $version->update(['dimensions' => $d['dimensions'], 'scoring_key' => $d['scoring_key'], 'rules' => $d['rules'], 'is_synthetic' => $d['is_synthetic'] ?? false, 'status' => 'draft', 'approved_by' => null]);
+        $dimKeys = collect($d['dimensions'])->pluck('key');
+        foreach ($d['items'] as $it) {
+            abort_if($d['scoring_key']['mode'] === 'likert' && ! empty($it['dimension']) && ! $dimKeys->contains($it['dimension']), 422, 'بند يشير إلى مجال غير معرّف: '.$it['dimension']);
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($version, $d) {
+            $version->update(['dimensions' => $d['dimensions'], 'scoring_key' => $d['scoring_key'], 'rules' => $d['rules'], 'config' => $d['config'] ?? null, 'is_synthetic' => $d['is_synthetic'] ?? false, 'status' => 'draft', 'approved_by' => null]);
             $version->items()->delete();
             foreach ($d['items'] as $it) {
-                InstrumentItem::create(['instrument_version_id' => $version->id, 'position' => $it['position'], 'text' => strip_tags($it['text']), 'dimension' => $it['dimension'] ?? null, 'reverse' => $it['reverse'] ?? false, 'options' => $it['options']]);
+                InstrumentItem::create(['instrument_version_id' => $version->id, 'position' => $it['position'], 'code' => $it['code'] ?? null, 'text' => strip_tags($it['text']), 'dimension' => $it['dimension'] ?? null, 'reverse' => $it['reverse'] ?? false, 'options' => $it['options']]);
             }
         });
         Audit::log($request->user(), 'instrument.save', $version);
@@ -384,10 +389,10 @@ class AdminController extends Controller
     {
         $this->meth($request);
         $src = $instrument->currentVersion ?? $instrument->versions()->latest('version')->first();
-        $v = InstrumentVersion::create(['instrument_id' => $instrument->id, 'version' => ($instrument->versions()->max('version') ?? 0) + 1, 'status' => 'draft', 'is_synthetic' => $src?->is_synthetic ?? false,
-            'dimensions' => $src?->dimensions ?? [], 'scoring_key' => $src?->scoring_key, 'rules' => $src?->rules ?? []]);
+        $v = InstrumentVersion::create(['instrument_id' => $instrument->id, 'version' => ($instrument->versions()->max('version') ?? 0) + 1, 'status' => 'draft', 'is_synthetic' => false,
+            'dimensions' => $src?->dimensions ?? [], 'scoring_key' => $src?->scoring_key, 'rules' => $src?->rules ?? [], 'config' => $src?->config]);
         foreach ($src?->items ?? [] as $i) {
-            InstrumentItem::create(['instrument_version_id' => $v->id] + $i->only('position', 'text', 'dimension', 'reverse', 'options'));
+            InstrumentItem::create(['instrument_version_id' => $v->id] + $i->only('position', 'code', 'text', 'dimension', 'reverse', 'options'));
         }
 
         return redirect()->route('admin.instruments.version', $v->id);

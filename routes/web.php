@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\ProgramController;
 use App\Http\Controllers\Admin\ResourceController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\TwoFactorController;
+use App\Http\Controllers\CardController;
 use App\Http\Controllers\ClubController;
 use App\Http\Controllers\CompetitionController;
 use App\Http\Controllers\FileController;
@@ -18,6 +20,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [PublicController::class, 'home'])->name('home');
 Route::get('/tracks', [PublicController::class, 'tracks'])->name('tracks');
 Route::get('/library', [PublicController::class, 'library'])->name('library');
+Route::get('/library/{key}', [PublicController::class, 'lesson'])->name('library.show');
+Route::get('/sources', [PublicController::class, 'sources'])->name('sources');
 Route::get('/verify', [PublicController::class, 'verifyForm'])->name('verify');
 Route::get('/verify/{code}', [PublicController::class, 'verify'])->name('verify.show');
 Route::get('/qr/{code}.svg', [PublicController::class, 'qr'])->name('qr');
@@ -95,7 +99,13 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::get('/guide', [JourneyController::class, 'guide'])->name('guide');
         Route::post('/guide', [JourneyController::class, 'ask'])->middleware('throttle:20,1');
         Route::get('/competitions', [CompetitionController::class, 'index'])->name('competitions');
-        Route::post('/competitions/challenges/{challenge}', [CompetitionController::class, 'enter'])->name('competitions.enter');
+        Route::post('/competitions/challenges/{challenge}', [CompetitionController::class, 'submit'])->name('competitions.enter');
+        Route::get('/instruments', [JourneyController::class, 'instruments'])->name('instruments');
+        Route::post('/attempts/{attempt}/reflect', [JourneyController::class, 'reflect'])->name('attempt.reflect');
+        Route::get('/quizzes/{key}/practice', [JourneyController::class, 'practice'])->name('quiz.practice');
+        Route::post('/quizzes-practice/check', [JourneyController::class, 'practiceCheck'])->name('quiz.practice.check');
+        Route::get('/cards', [CardController::class, 'mine'])->name('cards');
+        Route::post('/cards/{card}/opinion', [CardController::class, 'opinion'])->name('cards.opinion');
     });
     Route::get('/settings', [JourneyController::class, 'settings'])->name('settings');
     Route::post('/settings', [JourneyController::class, 'saveSettings']);
@@ -122,6 +132,13 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/roles/followups/{followup}', [ClubController::class, 'followup'])->name('club.followup');
         Route::post('/roles/trials/{trial}/close', [ClubController::class, 'closeTrial'])->name('club.trials.close');
         Route::post('/state', [ClubController::class, 'clubState'])->name('club.state');
+        Route::get('/profile', [ClubController::class, 'profile'])->name('club.profile');
+        Route::post('/profile', [ClubController::class, 'updateProfile']);
+        Route::get('/assessments', [ClubController::class, 'assessments'])->name('club.assessments');
+        Route::post('/assessments', [ClubController::class, 'storeAssessment']);
+        Route::post('/assessments/{assessment}/review', [ClubController::class, 'reviewAssessment'])->name('club.assessments.review');
+        Route::post('/assessments/{assessment}/actions', [ClubController::class, 'storeAction'])->name('club.assessments.action');
+        Route::post('/actions/{action}', [ClubController::class, 'updateAction'])->name('club.actions.update');
         Route::get('/team-map', [ClubController::class, 'teamMap'])->name('club.teammap');
         Route::post('/team-map', [ClubController::class, 'saveTeamMap']);
     });
@@ -136,11 +153,39 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/cases/{id}/tasks/{submission}', [MentorController::class, 'reviewTask'])->name('mentor.task');
         Route::post('/cases/{id}/plan', [MentorController::class, 'reviewPlan'])->name('mentor.plan');
         Route::post('/cases/{id}/review', [MentorController::class, 'completeReview'])->name('mentor.review');
+        Route::get('/cases/{id}/card', [CardController::class, 'create'])->name('mentor.card');
+        Route::post('/cases/{id}/card', [CardController::class, 'store']);
     });
 
     // ---- الجمعية ----
     Route::prefix('admin')->middleware('role:platform_admin,methodology_officer,content_editor,tech_support')->group(function () {
         Route::get('/', [AdminController::class, 'home'])->name('admin.home');
+        // ---- تشغيل البرنامج ----
+        Route::get('/clubs', [ProgramController::class, 'clubs'])->name('admin.clubs');
+        Route::get('/clubs/{club}', [ProgramController::class, 'clubShow'])->name('admin.clubs.show');
+        Route::post('/clubs', [ProgramController::class, 'clubSave'])->name('admin.clubs.create');
+        Route::post('/clubs/{club}', [ProgramController::class, 'clubSave'])->name('admin.clubs.update');
+        Route::get('/cohorts', [ProgramController::class, 'cohorts'])->name('admin.cohorts');
+        Route::post('/cohorts', [ProgramController::class, 'cohortSave'])->name('admin.cohorts.create');
+        Route::post('/cohorts/{cohort}', [ProgramController::class, 'cohortSave'])->name('admin.cohorts.update');
+        Route::get('/participants', [ProgramController::class, 'participants'])->name('admin.participants');
+        Route::post('/instruments/{instrument}/update', [ProgramController::class, 'instrumentSave'])->name('admin.instruments.update');
+        Route::post('/instruments/{instrument}/assign', [ProgramController::class, 'assign'])->name('admin.instruments.assign');
+        Route::delete('/assignments/{assignment}', [ProgramController::class, 'unassign'])->name('admin.instruments.unassign');
+        Route::get('/instrument-versions/{version}/preview', [ProgramController::class, 'preview'])->name('admin.instruments.preview');
+        Route::post('/instrument-versions/{version}/preview', [ProgramController::class, 'previewScore']);
+        Route::get('/instruments/{instrument}/responses', [ProgramController::class, 'responses'])->name('admin.instruments.responses');
+        Route::post('/attempts/{attempt}/review', [ProgramController::class, 'reviewAttempt']);
+        Route::get('/quiz-attempts', [ProgramController::class, 'quizAttempts'])->name('admin.quiz.attempts');
+        Route::get('/competitions', [ProgramController::class, 'competitions'])->name('admin.competitions');
+        Route::post('/competitions', [ProgramController::class, 'competitionSave'])->name('admin.competitions.create');
+        Route::post('/competitions/{competition}', [ProgramController::class, 'competitionSave'])->name('admin.competitions.update');
+        Route::post('/competitions/{competition}/challenges', [ProgramController::class, 'challengeSave'])->name('admin.challenges.create');
+        Route::post('/competitions/{competition}/challenges/{challenge}', [ProgramController::class, 'challengeSave'])->name('admin.challenges.update');
+        Route::post('/entries/{entry}/grade', [ProgramController::class, 'entryReview'])->name('admin.entries.grade');
+        Route::get('/tasks', [ProgramController::class, 'tasksQueue'])->name('admin.tasks');
+        Route::get('/results', [ProgramController::class, 'results'])->name('admin.results');
+        Route::get('/plans', [ProgramController::class, 'plans'])->name('admin.plans');
         Route::get('/users', [AdminController::class, 'users'])->name('admin.users');
         Route::post('/users/invite', [AdminController::class, 'inviteStaff'])->name('admin.users.invite');
         Route::delete('/memberships/{membership}', [AdminController::class, 'removeMembership'])->name('admin.memberships.remove');

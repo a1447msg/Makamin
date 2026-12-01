@@ -70,7 +70,7 @@ class JourneyController extends Controller
         return match ($r->type) {
             'lesson' => route('learn.show', $r->ref_key), 'quiz' => route('quiz.show', $r->ref_key),
             'task' => route('tasks.show', $r->ref_key), 'instrument' => route('instrument.show', $r->ref_key),
-            'external_result' => route('results'), 'observation', 'reflection' => route('evidence'), 'plan' => route('plan'),
+            'external_result' => route('results'), 'observation', 'reflection' => route('evidence'), 'plan' => route('plan'), 'observation_card' => route('cards'),
             default => null,
         };
     }
@@ -90,6 +90,9 @@ class JourneyController extends Controller
                 }
             }
             unset($s, $r);
+            if ($progress['next']) {
+                $progress['next']['requirement']['url'] = $this->url($reqUrls[$progress['next']['requirement']['id']]);
+            }
         }
         $pendingReviews = [
             'results' => ImportedResult::where('user_id', $u->id)->where('review_status', '!=', 'reviewed_by_practitioner')->count(),
@@ -198,11 +201,11 @@ class JourneyController extends Controller
     {
         $u = $request->user();
         $clubIds = Access::clubIds($u, Role::all());
-        $units = ContentUnit::where('status', 'published')->where(fn ($q) => $q->whereNull('club_id')->orWhereIn('club_id', $clubIds))->orderBy('position')->get();
+        $units = ContentUnit::where('status', 'published')->where(fn ($q) => $q->whereNull('club_id')->orWhereIn('club_id', $clubIds))->orderBy('lesson_no')->orderBy('position')->get();
         $prog = UnitProgress::where('user_id', $u->id)->get()->keyBy('unit_id');
 
         return Inertia::render('Journey/Learn', ['units' => $units->map(fn ($x) => [
-            'key' => $x->key, 'title' => $x->title, 'objective' => $x->objective, 'minutes' => $x->minutes, 'kind' => $x->kind,
+            'key' => $x->key, 'no' => $x->lesson_no, 'title' => $x->title, 'objective' => $x->objective, 'minutes' => $x->minutes, 'kind' => $x->kind,
             'completed' => (bool) ($prog[$x->id]->completed_at ?? false),
         ])]);
     }
@@ -211,48 +214,55 @@ class JourneyController extends Controller
     {
         $u = ContentUnit::where('key', $key)->where('status', 'published')->firstOrFail();
         $p = UnitProgress::firstOrCreate(['user_id' => $request->user()->id, 'unit_id' => $u->id], ['opened_at' => now(), 'unit_version' => $u->version]);
+        $all = ContentUnit::where('status', 'published')->orderBy('lesson_no')->get(['key', 'title', 'lesson_no']);
+        $idx = $all->search(fn ($x) => $x->key === $u->key);
 
         return Inertia::render('Journey/Unit', [
             'unit' => [
-                'key' => $u->key, 'title' => $u->title, 'objective' => $u->objective, 'minutes' => $u->minutes, 'source' => $u->source, 'rights' => $u->rights,
-                'version' => $u->version, 'kind' => $u->kind, 'body' => Html::clean($u->body), 'media_url' => Html::safeUrl($u->media_url),
+                'key' => $u->key, 'no' => $u->lesson_no, 'title' => $u->title, 'objective' => $u->objective, 'minutes' => $u->minutes, 'source' => $u->source, 'rights' => $u->rights,
+                'version' => $u->version, 'kind' => $u->kind, 'body' => Html::clean($u->body), 'example' => $u->example, 'media_url' => Html::safeUrl($u->media_url),
                 'accessibility_alt' => $u->accessibility_alt, 'activity_prompt' => $u->activity_prompt, 'completion_method' => $u->completion_method,
                 'question' => $u->comprehension ? ['question' => $u->comprehension['question'], 'options' => $u->comprehension['options']] : null,
             ],
             'progress' => ['completed' => (bool) $p->completed_at, 'reflection' => $p->reflection],
+            'prev' => $idx > 0 ? $all[$idx - 1] : null, 'next' => $idx !== false && $idx < $all->count() - 1 ? $all[$idx + 1] : null,
         ]);
     }
 
-    /** فتح الملف أو تشغيل الفيديو لا يكفي: يلزم تأمل أو سؤال استيعاب أو تطبيق. */
+    /** فتح الملف أو تشغيل الفيديو لا يكفي: يلزم سؤال استيعاب أو تأمل أو تطبيق. التطبيق (النشاط) اختياري ويُحفظ إن كُتب. */
     public function completeUnit(Request $request, string $key)
     {
         $u = ContentUnit::where('key', $key)->where('status', 'published')->firstOrFail();
         $user = $request->user();
         $p = UnitProgress::firstOrCreate(['user_id' => $user->id, 'unit_id' => $u->id], ['opened_at' => now()]);
+        $activity = trim(strip_tags((string) $request->input('reflection', '')));
         if ($u->completion_method === 'comprehension' && $u->comprehension) {
-            $ans = $request->validate(['answer' => 'required|string|max:32'])['answer'];
+            $ans = $request->validate(['answer' => 'required|string|max:32'], ['answer.required' => 'اختر إجابة سؤال الاستيعاب.'])['answer'];
             if ((string) $ans !== (string) $u->comprehension['correct']) {
-                return back()->withErrors(['answer' => 'الإجابة غير صحيحة، راجع المحتوى وأعد المحاولة.']);
+                return back()->withErrors(['answer' => 'الإجابة غير صحيحة، راجع نص الدرس وأعد المحاولة.']);
             }
-            $p->update(['answer' => ['value' => $ans], 'completed_at' => $p->completed_at ?? now(), 'unit_version' => $u->version]);
+            $p->update(['answer' => ['value' => $ans], 'reflection' => $activity !== '' ? $activity : $p->reflection, 'completed_at' => $p->completed_at ?? now(), 'unit_version' => $u->version]);
         } else {
-            $text = trim($request->validate(['reflection' => 'required|string|min:40|max:3000'], ['reflection.min' => 'اكتب تأملًا لا يقل عن 40 حرفًا يبين ما فهمته.'])['reflection']);
-            $p->update(['reflection' => $text, 'completed_at' => $p->completed_at ?? now(), 'unit_version' => $u->version]);
+            $text = $request->validate(['reflection' => 'required|string|min:40|max:3000'], ['reflection.min' => 'اكتب تأملًا لا يقل عن 40 حرفًا يبين ما فهمته.'])['reflection'];
+            $p->update(['reflection' => trim(strip_tags($text)), 'completed_at' => $p->completed_at ?? now(), 'unit_version' => $u->version]);
         }
-        $this->tracks->onEvent($user, 'lesson', $u->key, 'unit', $u->id);
+        $this->tracks->onEvent($user);
 
-        return back()->with('success', 'سُجّل إكمال الوحدة.');
+        return back()->with('success', 'سُجّل إكمال الدرس.');
     }
 
     // ---- الاختبارات ----
-    public function quiz(Request $request, string $key)
+    public function quiz(Request $request, string $key, QuizService $svc)
     {
-        $q = Quiz::where('key', $key)->where('status', 'published')->with('questions')->firstOrFail();
+        $q = Quiz::where('key', $key)->where('status', 'published')->firstOrFail();
         $last = \App\Models\QuizAttempt::where('quiz_id', $q->id)->where('user_id', $request->user()->id)->latest('id')->first();
+        $qs = $q->mode === 'bank' ? $svc->draw($q) : $q->questions;
+        $map = fn ($x) => ['id' => $x->id, 'text' => $x->text, 'options' => $x->options];
 
         return Inertia::render('Journey/Quiz', [
-            'quiz' => ['key' => $q->key, 'title' => $q->title, 'pass_percent' => $q->pass_percent, 'note' => 'معيار النجاح إعداد تشغيل محلي قابل للتعديل وليس معيارًا علميًا.',
-                'questions' => $q->questions->map(fn ($x) => ['id' => $x->id, 'text' => $x->text, 'options' => $x->options])],
+            'quiz' => ['key' => $q->key, 'title' => $q->title, 'description' => $q->description, 'pass_percent' => $q->pass_percent, 'practice' => (bool) $q->practice_enabled, 'note' => 'معيار النجاح إعداد تشغيل محلي قابل للتعديل وليس معيارًا علميًا.',
+                'questions' => $qs->map($map)->values()],
+            'draw' => $q->mode === 'bank' ? $svc->token($q, $qs) : null,
             'last' => $last ? ['percent' => $last->percent, 'passed' => $last->passed, 'review' => $last->snapshot] : null,
             'token' => (string) Str::uuid(),
         ]);
@@ -261,41 +271,90 @@ class JourneyController extends Controller
     public function submitQuiz(Request $request, string $key, QuizService $svc)
     {
         $q = Quiz::where('key', $key)->firstOrFail();
-        $d = $request->validate(['answers' => 'required|array', 'token' => 'required|string|max:64']);
-        $svc->submit($request->user(), $q, $d['answers'], 'quiz:'.$request->user()->id.':'.$d['token'], $this->reg($request));
+        $d = $request->validate(['answers' => 'required|array', 'token' => 'required|string|max:64', 'draw' => 'nullable|string']);
+        $svc->submit($request->user(), $q, $d['answers'], 'quiz:'.$request->user()->id.':'.$d['token'], $this->reg($request), $d['draw'] ?? null);
 
         return redirect()->route('quiz.show', $key);
     }
 
+    /** وضع التدريب: تفسير فوري، لا يُسجَّل ولا يكمل متطلبًا. */
+    public function practice(Request $request, string $key, QuizService $svc)
+    {
+        $q = Quiz::where('key', $key)->where('status', 'published')->where('practice_enabled', true)->firstOrFail();
+        $qs = $q->mode === 'bank' ? $svc->draw($q) : $q->questions;
+
+        return Inertia::render('Journey/QuizPractice', ['quiz' => ['key' => $q->key, 'title' => $q->title], 'questions' => $qs->map(fn ($x) => ['id' => $x->id, 'text' => $x->text, 'options' => $x->options])->values()]);
+    }
+
+    public function practiceCheck(Request $request, QuizService $svc)
+    {
+        $d = $request->validate(['question_id' => 'required|integer', 'answer' => 'required|string|max:16']);
+
+        return response()->json($svc->practiceCheck($d['question_id'], $d['answer']));
+    }
+
     // ---- الأدوات ----
+    /** أدواتي: المسندة لمساري/دفعتي. */
+    public function instruments(Request $request)
+    {
+        $u = $request->user();
+        $reg = $this->reg($request);
+        $ids = \App\Models\InstrumentAssignment::where('active', true)
+            ->where(fn ($q) => $q->when($reg, fn ($w) => $w->where('track_id', $reg->trackVersion->track_id)->orWhere('cohort_id', $reg->cohort_id)))
+            ->pluck('instrument_id')->unique();
+        $list = Instrument::whereIn('id', $ids)->whereNotIn('category', ['club_needs', 'performance'])->get()->map(function ($i) use ($u) {
+            $v = $i->currentVersion;
+            $a = $v ? Attempt::where('user_id', $u->id)->where('instrument_version_id', $v->id)->latest('id')->first() : null;
+
+            return ['key' => $i->key, 'name' => $i->name, 'description' => $i->description, 'kind_label' => InstrumentService::KIND_LABELS[$i->kind], 'items' => $v?->items()->count() ?? 0,
+                'state' => ! $v || $v->status !== 'published' ? 'unavailable' : (! $a ? 'new' : ($a->status === 'in_progress' ? 'running' : 'done')), 'done_at' => $a?->submitted_at?->toDateString()];
+        });
+
+        return Inertia::render('Journey/Instruments', ['tools' => $list, 'note' => 'أدوات مكامن المحلية استكشافية غير معيارية، ولا تحل محل مقياس بوصلة الموهبة 4Ti الأصلي.']);
+    }
+
     public function instrument(Request $request, string $key, InstrumentService $svc)
     {
         $i = Instrument::where('key', $key)->firstOrFail();
+        abort_if(in_array($i->category, ['club_needs', 'performance'], true), 404);
         $v = $i->currentVersion()->with('items')->first();
         abort_unless($v && $v->status === 'published', 404, 'هذه الأداة غير منشورة.');
         $attempt = Attempt::where('user_id', $request->user()->id)->where('instrument_version_id', $v->id)->latest('id')->first();
+        $cfg = $v->config ?? [];
+        $order = $attempt?->meta['order'] ?? $v->items->pluck('id')->all();
+        $byId = $v->items->keyBy('id');
+        $items = collect($order)->map(fn ($id) => $byId[$id] ?? null)->filter()->values()->map(fn ($x, $n) => ['id' => $x->id, 'n' => $n + 1, 'text' => $x->text]);
+        $retake = $v->rules['retake'] ?? [];
+        $submitted = Attempt::where('user_id', $request->user()->id)->where('instrument_version_id', $v->id)->where('status', 'submitted')->orderByDesc('submitted_at')->get();
+        $canRetake = ($retake['allowed'] ?? false) && (! isset($retake['max_attempts']) || $submitted->count() < $retake['max_attempts'])
+            && (! isset($retake['cooldown_days']) || ! $submitted->first() || $submitted->first()->submitted_at->lte(now()->subDays($retake['cooldown_days'])));
 
         return Inertia::render('Journey/Instrument', [
-            'instrument' => ['key' => $i->key, 'name' => $i->name, 'kind' => $i->kind, 'kind_label' => InstrumentService::KIND_LABELS[$i->kind], 'official' => (bool) $i->is_official,
-                'source_note' => $i->source_note, 'synthetic' => (bool) $v->is_synthetic, 'version' => $v->version],
-            'intro' => 'هذه أداة لفهم الميول وليست اختبار ذكاء ولا تشخيصًا نفسيًا. نتائجها تُراجع مع شواهد أخرى، وبياناتك تبقى خاصة بك وبمرشدك المسند.',
-            // لا يُرسل مفتاح التصحيح ولا الأبعاد مع البنود
-            'items' => $v->items->map(fn ($x) => ['id' => $x->id, 'position' => $x->position, 'text' => $x->text, 'options' => $x->options]),
-            'attempt' => $attempt ? ['id' => $attempt->id, 'status' => $attempt->status, 'answers' => (object) ($attempt->answers ?? []),
-                'result' => $attempt->status === 'submitted' ? $this->resultView($attempt) : null] : null,
+            'instrument' => ['key' => $i->key, 'name' => $i->name, 'description' => $i->description, 'kind_label' => InstrumentService::KIND_LABELS[$i->kind], 'official' => (bool) $i->is_official, 'source_note' => $i->source_note, 'version' => $v->version],
+            'config' => ['instructions' => $cfg['instructions'] ?? '', 'result_note' => $cfg['result_note'] ?? '', 'calc_note' => $cfg['calc_note'] ?? '', 'reflections' => $cfg['reflections'] ?? []],
+            // لا يُرسل المفتاح ولا رمز المجال؛ الخيارات مشتركة لكل البنود
+            'scale' => collect($v->items->first()?->options ?? [])->map(fn ($o) => ['key' => $o['key'], 'label' => $o['label']])->values(),
+            'items' => $attempt && $attempt->status === 'in_progress' ? $items : [],
+            'attempt' => $attempt ? ['id' => $attempt->id, 'status' => $attempt->status, 'answers' => (object) ($attempt->answers ?? []), 'total' => $v->items->count(),
+                'result' => $attempt->status === 'submitted' ? $this->resultView($attempt) : null, 'reflections' => $attempt->meta['reflections'] ?? null] : null,
+            'can_retake' => $canRetake, 'token' => (string) Str::uuid(),
         ]);
     }
 
     private function resultView(Attempt $a): array
     {
         $r = $a->result;
+        $dims = collect($a->key_snapshot['dimensions'] ?? [])->mapWithKeys(fn ($d) => [$d['key'] => $d['label']])->all();
+        $cfg = $a->version->config ?? [];
+        $mean = ($r['mode'] ?? 'rank') === 'mean';
 
         return [
-            'status_label' => ($r['needs_review'] ?? false) ? 'نتيجة أولية — بانتظار المراجعة' : 'نتيجة مكتملة المعالجة',
-            'status' => $r['status'], 'answered' => $r['answered'], 'total' => $r['total'], 'scores' => $r['scores'], 'max_possible' => $r['max_possible'],
-            'top' => $r['top'], 'tie' => $r['tie'], 'interpretation' => $r['interpretation'],
-            'dimensions' => collect($a->key_snapshot['dimensions'] ?? [])->mapWithKeys(fn ($d) => [$d['key'] => $d['label']])->all(),
-            'note' => 'الدرجات الخام كما تعرفها الأداة. لا تمثل نسبة ذكاء ولا احتمال نجاح.',
+            'mode' => $r['mode'] ?? 'rank', 'status' => $r['status'], 'answered' => $r['answered'], 'total' => $r['total'], 'scores' => $r['scores'], 'means' => $r['means'] ?? [], 'max_possible' => $r['max_possible'],
+            'counts' => $r['counts'] ?? [], 'dimensions' => $dims, 'order' => $r['ranking'] ?? array_keys($dims),
+            'top' => $mean ? null : ($r['top'] ?? null), 'tie' => $mean ? [] : ($r['tie'] ?? []), 'interpretation' => $mean ? [] : ($r['interpretation'] ?? []),
+            'status_label' => $mean ? 'قراءة لاستجاباتك' : (($r['needs_review'] ?? false) ? 'نتيجة أولية — بانتظار المراجعة' : 'نتيجة مكتملة المعالجة'),
+            'note' => $cfg['result_note'] ?? 'الدرجات كما تعرفها الأداة، ولا تمثل نسبة ذكاء ولا احتمال نجاح.', 'calc_note' => $cfg['calc_note'] ?? null,
+            'review_status' => $a->review_status, 'review_note' => $a->review_note,
         ];
     }
 
@@ -335,9 +394,26 @@ class JourneyController extends Controller
     {
         $a = Attempt::where('id', $attempt)->where('user_id', $request->user()->id)->firstOrFail();
         $d = $request->validate(['token' => 'required|string|max:64', 'confirm' => 'accepted']);
-        $done = $svc->submit($a, 'attempt:'.$a->id.':'.$d['token']);
+        try {
+            $done = $svc->submit($a, 'attempt:'.$a->id.':'.$d['token']);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('instrument.show', $done->version->instrument->key)->with('success', 'ثُبّتت المحاولة.');
+    }
+
+    public function reflect(Request $request, int $attempt, InstrumentService $svc)
+    {
+        $a = Attempt::where('id', $attempt)->where('user_id', $request->user()->id)->firstOrFail();
+        $d = $request->validate(['answers' => 'required|array']);
+        try {
+            $svc->reflect($a, $d['answers']);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'حُفظ تأملك وسُجّل شاهدًا في ملفك.');
     }
 
     // ---- نتيجة خارجية ----

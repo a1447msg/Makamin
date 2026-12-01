@@ -295,4 +295,89 @@ class ClubController extends Controller
 
         return back()->with('success', 'حُفظت خريطة الفريق.');
     }
+
+    // ---- تصنيف النادي واستبانة الاحتياجات ----
+    public function profile(Request $request, \App\Services\ClubProfileService $svc)
+    {
+        $club = $this->club($request);
+
+        return Inertia::render('Club/Profile', ['club' => ['id' => $club->id, 'name' => $club->name, 'status' => $club->status, 'region' => $club->region, 'district' => $club->district, 'age_group' => $club->age_group, 'target_group' => $club->target_group, 'activity_field' => $club->activity_field],
+            'sections' => $svc->sections($club), 'statuses' => \App\Services\ClubProfileService::STATUS, 'can_status' => Access::isAdmin($request->user())]);
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $club = $this->club($request);
+        $rules = ['region' => 'nullable|string|max:80', 'district' => 'nullable|string|max:80', 'age_group' => 'nullable|string|max:60', 'target_group' => 'nullable|string|max:120', 'activity_field' => 'nullable|string|max:120'];
+        if (Access::isAdmin($request->user())) {
+            $rules['status'] = 'nullable|in:planned,active,paused,archived';
+        }
+        $d = $request->validate($rules);
+        $before = $club->only(array_keys($d));
+        $club->update(array_map(fn ($v) => is_string($v) ? strip_tags($v) : $v, $d));
+        Audit::log($request->user(), 'club.profile', $club, ['before' => $before, 'after' => $d], $club->id);
+
+        return back()->with('success', 'حُدّثت بيانات النادي التعريفية.');
+    }
+
+    public function assessments(Request $request, \App\Services\ClubAssessmentService $svc)
+    {
+        $club = $this->club($request);
+        $v = $svc->version();
+
+        return Inertia::render('Club/Assessments', [
+            'club' => $club->only('id', 'name'), 'instrument' => ['name' => $v->instrument->name, 'description' => $v->instrument->description, 'instructions' => $v->config['instructions'] ?? '', 'result_note' => $v->config['result_note'] ?? ''],
+            'axes' => \App\Services\ClubAssessmentService::AXES,
+            'items' => $v->items->map(fn ($i) => ['id' => $i->id, 'code' => $i->code, 'axis' => $i->dimension, 'text' => $i->text]), 'scale' => $v->items->first()->options,
+            'history' => \App\Models\ClubAssessment::with('assessor:id,name', 'actions.owner:id,name')->where('club_id', $club->id)->latest('assessed_on')->latest('id')->get()->map(fn ($a) => ['id' => $a->id, 'on' => $a->assessed_on->toDateString(), 'by' => $a->assessor->name, 'status' => $a->status, 'review_note' => $a->review_note,
+                'axes' => $a->result, 'priorities' => $svc->priorities($a), 'actions' => $a->actions->map(fn ($x) => ['id' => $x->id, 'axis' => $x->axis, 'title' => $x->title, 'owner' => $x->owner?->name, 'due_on' => $x->due_on?->toDateString(), 'status' => $x->status])]),
+            'team' => User::whereIn('id', Membership::where('club_id', $club->id)->pluck('user_id'))->get(['id', 'name']),
+        ]);
+    }
+
+    public function storeAssessment(Request $request, \App\Services\ClubAssessmentService $svc)
+    {
+        $club = $this->club($request);
+        $d = $request->validate(['answers' => 'required|array', 'notes' => 'nullable|array', 'assessed_on' => 'required|date|before_or_equal:today']);
+        try {
+            $svc->submit($request->user(), $club, $d['answers'], $d['notes'] ?? [], $d['assessed_on']);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
+
+        return back()->with('success', 'سُجلت استبانة احتياجات النادي وبانتظار مراجعة الأولويات.');
+    }
+
+    public function reviewAssessment(Request $request, \App\Models\ClubAssessment $assessment, \App\Services\ClubAssessmentService $svc)
+    {
+        $club = $this->club($request);
+        abort_unless((int) $assessment->club_id === $club->id, 404);
+        $d = $request->validate(['note' => 'required|string|min:10|max:1000']);
+        $svc->review($assessment, $request->user(), $d['note']);
+
+        return back()->with('success', 'اعتُمدت مراجعة الأولويات.');
+    }
+
+    public function storeAction(Request $request, \App\Models\ClubAssessment $assessment, \App\Services\ClubAssessmentService $svc)
+    {
+        $club = $this->club($request);
+        abort_unless((int) $assessment->club_id === $club->id, 404);
+        $d = $request->validate(['axis' => 'required|string', 'title' => 'required|string|max:200', 'owner_id' => 'nullable|integer', 'due_on' => 'nullable|date|after_or_equal:today']);
+        if (! empty($d['owner_id'])) {
+            abort_unless(Membership::where('club_id', $club->id)->where('user_id', $d['owner_id'])->exists(), 422);
+        }
+        $svc->createAction($assessment, $d['axis'], $d['title'], $d['owner_id'] ?? null, $d['due_on'] ?? null);
+
+        return back()->with('success', 'أُنشئت مهمة معالجة.');
+    }
+
+    public function updateAction(Request $request, \App\Models\ClubAction $action)
+    {
+        $club = $this->club($request);
+        abort_unless((int) $action->club_id === $club->id, 404);
+        $d = $request->validate(['status' => 'required|in:open,doing,done']);
+        $action->update($d);
+
+        return back();
+    }
 }

@@ -60,6 +60,7 @@ class MentorController extends Controller
             'evidence' => EvidenceItem::where('user_id', $uid)->latest()->get(),
             'tasks' => TaskSubmission::with('task:id,key,title,criteria', 'file')->where('user_id', $uid)->latest()->get()->map(fn ($s) => ['id' => $s->id, 'task' => $s->task->title, 'criteria' => $s->task->criteria, 'body' => $s->body, 'status' => $s->status, 'feedback' => $s->feedback, 'criteria_result' => $s->criteria_result, 'file' => $s->file ? ['name' => $s->file->original_name, 'url' => FileController::tempUrl($s->file)] : null]),
             'plan' => DevelopmentPlan::where('user_id', $uid)->latest('id')->first(),
+            'cards' => \App\Models\ObservationCard::where('subject_id', $uid)->latest('evaluated_on')->get(['id', 'task_title', 'evaluated_on', 'beneficiary_opinion']),
             'report' => Report::where('user_id', $uid)->latest('id')->first(['id', 'status', 'reviewed_at']),
         ]);
     }

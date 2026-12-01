@@ -33,29 +33,33 @@ final class ResourceRegistry
                     ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => self::opt(['active' => 'نشط', 'paused' => 'موقوف']), 'rules' => 'required|in:active,paused'],
                 ],
                 'defaults' => fn () => ['association_id' => \App\Models\Association::value('id')]],
-            'units' => ['title' => 'وحدات التعلم', 'model' => \App\Models\ContentUnit::class, 'roles' => self::EDIT, 'columns' => ['title', 'status', 'version', 'minutes'],
+            'units' => ['title' => 'المحتوى والدروس', 'model' => \App\Models\ContentUnit::class, 'roles' => self::EDIT, 'columns' => ['lesson_no', 'title', 'status', 'version', 'minutes'],
                 'fields' => [
                     ['name' => 'key', 'label' => 'المعرف', 'type' => 'text', 'rules' => 'required|alpha_dash|max:48'],
+                    ['name' => 'lesson_no', 'label' => 'رقم الدرس', 'type' => 'number', 'rules' => 'nullable|integer|min:0|max:999'],
                     ['name' => 'title', 'label' => 'العنوان', 'type' => 'text', 'rules' => 'required|string|max:200'],
                     ['name' => 'objective', 'label' => 'الهدف', 'type' => 'textarea', 'rules' => 'nullable|string|max:600'],
                     ['name' => 'minutes', 'label' => 'الوقت التقريبي (دقيقة)', 'type' => 'number', 'rules' => 'required|integer|min:1|max:600'],
+                    ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => $status, 'rules' => 'required|in:draft,in_review,published,archived'],
+                    ['name' => 'is_public', 'label' => 'مقروء في المكتبة العامة', 'type' => 'checkbox', 'rules' => 'boolean'],
+                    ['name' => 'body', 'label' => 'نص الدرس (HTML بسيط: p, h3, ul, ol, table …؛ يُنقّى تلقائيًا)', 'type' => 'richtext', 'rules' => 'nullable|string|max:60000'],
+                    ['name' => 'example', 'label' => 'المثال', 'type' => 'textarea', 'rules' => 'nullable|string|max:3000'],
+                    ['name' => 'activity_prompt', 'label' => 'التطبيق / النشاط', 'type' => 'textarea', 'rules' => 'nullable|string|max:1000'],
+                    ['name' => 'comprehension', 'label' => 'سؤال الاستيعاب', 'type' => 'comprehension', 'rules' => 'nullable'],
+                    ['name' => 'completion_method', 'label' => 'طريقة الإكمال', 'type' => 'select', 'options' => self::opt(['comprehension' => 'سؤال استيعاب', 'reflection' => 'تأمل مكتوب']), 'rules' => 'required|in:reflection,comprehension'],
+                    ['name' => 'kind', 'label' => 'النوع', 'type' => 'select', 'options' => self::opt(['text' => 'نص', 'video' => 'فيديو', 'audio' => 'صوت', 'file' => 'ملف', 'link' => 'رابط']), 'rules' => 'required|in:text,video,audio,file,link'],
+                    ['name' => 'media_url', 'label' => 'رابط الوسائط (http/https عام) — أضف وسائط حقوقها متاحة فقط', 'type' => 'text', 'rules' => 'nullable|url|max:500'],
+                    ['name' => 'accessibility_alt', 'label' => 'بديل الوصول (نص بديل/نص مكتوب)', 'type' => 'textarea', 'rules' => 'nullable|string|max:3000'],
                     ['name' => 'source', 'label' => 'المصدر', 'type' => 'text', 'rules' => 'nullable|string|max:300'],
                     ['name' => 'rights', 'label' => 'حقوق الاستخدام', 'type' => 'text', 'rules' => 'nullable|string|max:300'],
-                    ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => $status, 'rules' => 'required|in:draft,in_review,published'],
-                    ['name' => 'kind', 'label' => 'النوع', 'type' => 'select', 'options' => self::opt(['text' => 'نص', 'video' => 'فيديو', 'audio' => 'صوت', 'file' => 'ملف', 'link' => 'رابط']), 'rules' => 'required|in:text,video,audio,file,link'],
-                    ['name' => 'body', 'label' => 'المحتوى (يُنقّى تلقائيًا)', 'type' => 'richtext', 'rules' => 'nullable|string|max:60000'],
-                    ['name' => 'media_url', 'label' => 'رابط الوسائط (http/https عام)', 'type' => 'text', 'rules' => 'nullable|url|max:500'],
-                    ['name' => 'accessibility_alt', 'label' => 'بديل الوصول (نص بديل/نص مكتوب)', 'type' => 'textarea', 'rules' => 'required_unless:kind,text|nullable|string|max:3000'],
-                    ['name' => 'activity_prompt', 'label' => 'النشاط', 'type' => 'textarea', 'rules' => 'nullable|string|max:1000'],
-                    ['name' => 'completion_method', 'label' => 'طريقة الإكمال', 'type' => 'select', 'options' => self::opt(['reflection' => 'تأمل مكتوب', 'comprehension' => 'سؤال استيعاب']), 'rules' => 'required|in:reflection,comprehension'],
-                    ['name' => 'comprehension', 'label' => 'سؤال الاستيعاب JSON {question, options:[{key,label}], correct}', 'type' => 'json', 'rules' => 'nullable'],
                     ['name' => 'position', 'label' => 'الترتيب', 'type' => 'number', 'rules' => 'required|integer|min:0|max:999'],
                 ],
                 'before' => function (array $d, ?object $old): array {
                     $d['body'] = Html::clean($d['body'] ?? '');
                     $d['media_url'] = Html::safeUrl($d['media_url'] ?? null);
-                    if (($d['completion_method'] ?? '') === 'comprehension' && empty($d['comprehension']['correct'])) {
-                        abort(422, 'سؤال الاستيعاب يحتاج إجابة صحيحة.');
+                    if (($d['completion_method'] ?? '') === 'comprehension') {
+                        $c = $d['comprehension'] ?? [];
+                        abort_if(blank($c['question'] ?? null) || count($c['options'] ?? []) < 2 || blank($c['correct'] ?? null) || ! collect($c['options'])->pluck('key')->contains($c['correct']), 422, 'سؤال الاستيعاب يحتاج نصًا وخيارين على الأقل وإجابة صحيحة موجودة بينها.');
                     }
                     if ($old && ($old->body !== $d['body'] || $old->title !== $d['title'])) {
                         $d['version'] = $old->version + 1; // تغيير جوهري = إصدار جديد
@@ -63,18 +67,47 @@ final class ResourceRegistry
 
                     return $d;
                 }],
-            'quizzes' => ['title' => 'اختبارات المعرفة', 'model' => Quiz::class, 'roles' => self::EDIT, 'columns' => ['title', 'status', 'pass_percent'],
+            'bank_questions' => ['title' => 'بنك الأسئلة', 'model' => \App\Models\BankQuestion::class, 'roles' => self::EDIT, 'columns' => ['lesson_key', 'topic', 'text', 'status', 'version'],
+                'fields' => [
+                    ['name' => 'lesson_key', 'label' => 'الدرس المرتبط', 'type' => 'select', 'options_from' => [\App\Models\ContentUnit::class, 'title', 'key'], 'rules' => 'nullable|exists:content_units,key'],
+                    ['name' => 'topic', 'label' => 'الموضوع', 'type' => 'text', 'rules' => 'nullable|string|max:80'],
+                    ['name' => 'text', 'label' => 'نص السؤال', 'type' => 'textarea', 'rules' => 'required|string|max:800'],
+                    ['name' => 'options', 'label' => 'الخيارات', 'type' => 'options', 'rules' => 'required'],
+                    ['name' => 'correct_key', 'label' => 'مفتاح الإجابة الصحيحة (أحد مفاتيح الخيارات)', 'type' => 'text', 'rules' => 'required|string|max:16'],
+                    ['name' => 'explanation', 'label' => 'التفسير التعليمي', 'type' => 'textarea', 'rules' => 'required|string|max:1000'],
+                    ['name' => 'difficulty', 'label' => 'الصعوبة', 'type' => 'select', 'options' => self::opt(['easy' => 'سهل', 'medium' => 'متوسط', 'hard' => 'صعب']), 'rules' => 'required|in:easy,medium,hard'],
+                    ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => self::opt(['draft' => 'مسودة', 'published' => 'منشور', 'archived' => 'مؤرشف']), 'rules' => 'required|in:draft,published,archived'],
+                    ['name' => 'source', 'label' => 'المصدر التعليمي', 'type' => 'text', 'rules' => 'nullable|string|max:200'],
+                ],
+                'before' => function (array $d, ?object $old): array {
+                    $keys = collect($d['options'] ?? [])->pluck('key')->map('strval');
+                    abort_if($keys->count() < 2 || $keys->count() !== $keys->unique()->count() || ! $keys->contains((string) $d['correct_key']), 422, 'يلزم خياران على الأقل بمفاتيح غير مكررة، ومفتاح صحيح موجود بينها.');
+                    if ($old && ($old->text !== $d['text'] || $old->correct_key !== $d['correct_key'])) {
+                        $d['version'] = $old->version + 1;
+                    }
+
+                    return $d;
+                }],
+            'quizzes' => ['title' => 'الاختبارات المعرفية', 'model' => Quiz::class, 'roles' => self::EDIT, 'columns' => ['title', 'mode', 'pick_count', 'pass_percent', 'status'],
                 'fields' => [
                     ['name' => 'key', 'label' => 'المعرف', 'type' => 'text', 'rules' => 'required|alpha_dash|max:48'],
                     ['name' => 'title', 'label' => 'العنوان', 'type' => 'text', 'rules' => 'required|string|max:200'],
+                    ['name' => 'description', 'label' => 'الوصف', 'type' => 'textarea', 'rules' => 'nullable|string|max:1000'],
+                    ['name' => 'mode', 'label' => 'مصدر الأسئلة', 'type' => 'select', 'options' => self::opt(['bank' => 'سحب متوازن من بنك الأسئلة', 'fixed' => 'أسئلة ثابتة (من «أسئلة الاختبارات»)']), 'rules' => 'required|in:bank,fixed'],
+                    ['name' => 'pick_count', 'label' => 'عدد الأسئلة المسحوبة', 'type' => 'number', 'rules' => 'nullable|integer|min:1|max:100'],
+                    ['name' => 'pool_lessons', 'label' => 'حصر البنك بدروس معينة (مفتاح درس في كل سطر؛ فارغ = كل البنك)', 'type' => 'lines', 'rules' => 'nullable'],
                     ['name' => 'pass_percent', 'label' => 'درجة النجاح % (إعداد تشغيل محلي قابل للتعديل)', 'type' => 'number', 'rules' => 'required|integer|min:1|max:100'],
-                    ['name' => 'max_attempts', 'label' => 'أقصى عدد محاولات (اتركه فارغًا للإعادة المفتوحة)', 'type' => 'number', 'rules' => 'nullable|integer|min:1|max:50'],
+                    ['name' => 'max_attempts', 'label' => 'أقصى عدد محاولات (فارغ = مفتوح)', 'type' => 'number', 'rules' => 'nullable|integer|min:1|max:50'],
+                    ['name' => 'practice_enabled', 'label' => 'تفعيل وضع التدريب (تفسير فوري غير مسجّل)', 'type' => 'checkbox', 'rules' => 'boolean'],
                     ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => $status, 'rules' => 'required|in:draft,in_review,published'],
                 ],
                 'before' => function (array $d, ?object $old): array {
-                    if (($d['status'] ?? '') === 'published') {
+                    if (($d['mode'] ?? '') === 'bank') {
+                        $pool = \App\Models\BankQuestion::where('status', 'published')->when($d['pool_lessons'] ?? null, fn ($q, $l) => $q->whereIn('lesson_key', $l))->count();
+                        abort_if(($d['status'] ?? '') === 'published' && (! ($d['pick_count'] ?? 0) || $pool < $d['pick_count']), 422, "لا يمكن النشر: البنك المتاح ({$pool}) أقل من عدد الأسئلة المطلوب.");
+                    } elseif (($d['status'] ?? '') === 'published') {
                         $ok = $old && $old->questions()->count() > 0 && $old->questions->every(fn ($q) => collect($q->options)->pluck('key')->contains($q->correct_key));
-                        abort_unless($ok, 422, 'لا يمكن نشر اختبار بلا أسئلة صحيحة المفتاح.');
+                        abort_unless($ok, 422, 'لا يمكن نشر اختبار ثابت بلا أسئلة صحيحة المفتاح.');
                     }
 
                     return $d;
@@ -118,8 +151,14 @@ final class ResourceRegistry
                     ['name' => 'success_criteria', 'label' => 'معيار النجاح', 'type' => 'textarea', 'rules' => 'nullable|string|max:600'],
                     ['name' => 'support', 'label' => 'الدعم اللازم', 'type' => 'textarea', 'rules' => 'nullable|string|max:600'],
                     ['name' => 'guidance', 'label' => 'ارتباط إرشادي (ليس شرط استبعاد)', 'type' => 'textarea', 'rules' => 'nullable|string|max:600'],
+                    ['name' => 'observation_items', 'label' => 'أرقام بنود بطاقة الملاحظة المرتبطة بالدور (رقم في كل سطر 1–10)', 'type' => 'lines', 'rules' => 'nullable'],
                     ['name' => 'position', 'label' => 'الترتيب', 'type' => 'number', 'rules' => 'required|integer|min:0|max:999'],
-                ]],
+                ],
+                'before' => function (array $d): array {
+                    $d['observation_items'] = collect($d['observation_items'] ?? [])->map(fn ($x) => (int) $x)->filter(fn ($x) => $x >= 1 && $x <= 10)->values()->all();
+
+                    return $d;
+                }],
             'cert_templates' => ['title' => 'قوالب الشهادات', 'model' => \App\Models\CertificateTemplate::class, 'roles' => self::METH, 'columns' => ['title', 'kind', 'version', 'active'],
                 'fields' => [
                     ['name' => 'key', 'label' => 'المعرف', 'type' => 'text', 'rules' => 'required|alpha_dash|max:48'],
@@ -139,25 +178,6 @@ final class ResourceRegistry
 
                     return $d;
                 }],
-            'competitions' => ['title' => 'المسابقات', 'model' => \App\Models\Competition::class, 'roles' => self::EDIT, 'columns' => ['title', 'status', 'starts_at', 'ends_at'],
-                'fields' => [
-                    ['name' => 'title', 'label' => 'العنوان', 'type' => 'text', 'rules' => 'required|string|max:200'],
-                    ['name' => 'rules', 'label' => 'قواعد المشاركة', 'type' => 'textarea', 'rules' => 'nullable|string|max:3000'],
-                    ['name' => 'starts_at', 'label' => 'البداية (YYYY-MM-DD HH:MM)', 'type' => 'text', 'rules' => 'nullable|date'],
-                    ['name' => 'ends_at', 'label' => 'النهاية', 'type' => 'text', 'rules' => 'nullable|date|after:starts_at'],
-                    ['name' => 'max_attempts', 'label' => 'أقصى عدد محاولات', 'type' => 'number', 'rules' => 'required|integer|min:1|max:20'],
-                    ['name' => 'tiebreak', 'label' => 'التعادل', 'type' => 'select', 'options' => self::opt(['earliest' => 'الأسبق', 'shared' => 'مشاركة المركز']), 'rules' => 'required|in:earliest,shared'],
-                    ['name' => 'leaderboard_enabled', 'label' => 'لوحة ترتيب اختيارية', 'type' => 'checkbox', 'rules' => 'boolean'],
-                    ['name' => 'status', 'label' => 'الحالة', 'type' => 'select', 'options' => self::opt(['draft' => 'مسودة', 'open' => 'مفتوحة', 'closed' => 'مغلقة']), 'rules' => 'required|in:draft,open,closed'],
-                ]],
-            'challenges' => ['title' => 'تحديات المسابقات', 'model' => \App\Models\CompetitionChallenge::class, 'roles' => self::EDIT, 'columns' => ['competition_id', 'title', 'points'],
-                'fields' => [
-                    ['name' => 'competition_id', 'label' => 'المسابقة', 'type' => 'select', 'options_from' => [\App\Models\Competition::class, 'title'], 'rules' => 'required|exists:competitions,id'],
-                    ['name' => 'title', 'label' => 'العنوان', 'type' => 'text', 'rules' => 'required|string|max:200'],
-                    ['name' => 'description', 'label' => 'الوصف', 'type' => 'textarea', 'rules' => 'nullable|string|max:2000'],
-                    ['name' => 'points', 'label' => 'النقاط', 'type' => 'number', 'rules' => 'required|integer|min:1|max:1000'],
-                    ['name' => 'requires_evidence_review', 'label' => 'يتطلب مراجعة دليل', 'type' => 'checkbox', 'rules' => 'boolean'],
-                ]],
             'badges' => ['title' => 'الشارات', 'model' => \App\Models\Badge::class, 'roles' => self::EDIT, 'columns' => ['name', 'category'],
                 'fields' => [
                     ['name' => 'key', 'label' => 'المعرف', 'type' => 'text', 'rules' => 'required|alpha_dash|max:40'],
@@ -202,7 +222,9 @@ final class ResourceRegistry
                     ['name' => 'url', 'label' => 'الرابط', 'type' => 'text', 'rules' => 'nullable|url|max:500'],
                     ['name' => 'kind', 'label' => 'النوع', 'type' => 'select', 'options' => self::opt(['reference' => 'مرجع', 'local_content' => 'محتوى محلي', 'gap' => 'فجوة منهجية']), 'rules' => 'required|in:reference,local_content,gap'],
                     ['name' => 'approval_status', 'label' => 'الحالة', 'type' => 'select', 'options' => self::opt(['pending' => 'بانتظار', 'approved' => 'معتمد', 'rejected' => 'مرفوض']), 'rules' => 'required|in:pending,approved,rejected'],
-                    ['name' => 'notes', 'label' => 'ملاحظات', 'type' => 'textarea', 'rules' => 'nullable|string|max:2000'],
+                    ['name' => 'access_status', 'label' => 'حالة الوصول', 'type' => 'select', 'options' => self::opt(['read' => 'قُرئت كاملة', 'partial' => 'قُرئ جزء', 'login_required' => 'تتطلب تسجيل دخول (لم تُقرأ)', 'unavailable' => 'غير متاحة']), 'rules' => 'nullable|in:read,partial,login_required,unavailable'],
+                    ['name' => 'accessed_on', 'label' => 'تاريخ الاطلاع', 'type' => 'text', 'rules' => 'nullable|date'],
+                    ['name' => 'notes', 'label' => 'ما قُرئ وما لم يُتح وما استُفيد منه', 'type' => 'textarea', 'rules' => 'nullable|string|max:3000'],
                 ]],
             'pages' => ['title' => 'صفحات الموقع (المحتوى والترتيب والإظهار)', 'model' => \App\Models\SitePage::class, 'roles' => self::EDIT, 'columns' => ['slug', 'title', 'published'],
                 'fields' => [
